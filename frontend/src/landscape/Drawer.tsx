@@ -418,7 +418,10 @@ export function HostDrawer({
         <dt>{t("field.hostagent")}</dt>
         <dd>{host.hostagent_version ?? "–"}</dd>
         <dt>{t("field.os")}</dt>
-        <dd>{host.os ?? "–"}</dd>
+        <dd>
+          {host.os ?? "–"}
+          {host.os_kernel && host.os_kernel !== host.os && <span className="oslo-sub oslo-mono">{host.os_kernel}</span>}
+        </dd>
         <dt>{t("field.stage")}</dt>
         <dd>{host.stage ? t(`stage.${host.stage}`) : t("stage.none")}</dd>
         <dt>{t("field.pool")}</dt>

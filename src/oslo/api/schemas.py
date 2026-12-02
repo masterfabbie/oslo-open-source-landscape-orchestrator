@@ -109,6 +109,8 @@ class HostOut(BaseModel):
     has_credentials: bool
     os_name: str | None
     os_version: str | None
+    # From /etc/os-release (OSLO operations bundle), e.g. "SUSE Linux Enterprise Server 15 SP6".
+    os_pretty_name: str | None = None
     cpu_count: int | None
     memory_kb: int | None
     reachable: bool | None

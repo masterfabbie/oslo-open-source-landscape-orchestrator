@@ -194,6 +194,8 @@ class MockHost:
     bundle_version: str | None = None
     bundle_modified: bool = False
     bundle_key: str | None = None
+    # PRETTY_NAME of /etc/os-release, reported by oslo_version (None: no such line).
+    os_pretty_name: str | None = None
 
     @property
     def hostagent_port(self) -> int:
@@ -350,6 +352,8 @@ class MockLandscape:
                 f"oslo_bundle version={host.bundle_version or 'none'}",
                 f"oslo_bundle integrity={'modified' if host.bundle_modified else 'ok'}",
             ]
+            if host.os_pretty_name:
+                lines.append(f"oslo_host os={host.os_pretty_name}")
         else:
             source = self.bundle_source()
             key = self.bundle_key_source() if host.bundle_key == "auto" else host.bundle_key

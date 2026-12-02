@@ -31,6 +31,7 @@ export interface HostInfo {
   has_credentials: boolean;
   os_name: string | null;
   os_version: string | null;
+  os_pretty_name?: string | null;
   cpu_count: number | null;
   memory_kb: number | null;
   reachable: boolean | null;

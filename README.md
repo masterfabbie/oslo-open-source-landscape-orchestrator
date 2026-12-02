@@ -87,7 +87,8 @@ Bestätigt mit einem echten Host, auf dem ein ABAP-System und eine HANA-Datenban
   `sapstartsrv -reg` und `sapcontrol -function StartService`, beide synchron.
 - **Instanz-Agent aus dem Tool** (2026-11-21): Registrieren funktioniert. Neu registrieren lief
   bei laufenden Prozessen trotzdem durch (vermutlich, weil die Prozessliste nicht gelesen werden
-  konnte); wird weiter getestet und korrigiert.
+  konnte). Nachtest 2026-12-02: Neu registrieren bricht bei laufender Instanz ab („Processes of
+  the instance are still running: …“), Abmelden aus dem Tool funktioniert.
 - **Operationsvorlagen und Einplanen** (2026-11-21): Eine Vorlage mit festen Zielen (System
   stoppen → eigene Operation auf zwei Hosts als Massenoperation → System starten) lief
   erfolgreich, auch als eingeplante Operation; Zeitplan und Protokoll zeigen die Schritte richtig.
@@ -129,6 +130,26 @@ Bestätigt mit einem echten Host, auf dem ein ABAP-System und eine HANA-Datenban
   (selbst signiertes Zertifikat) und mit Zertifikatsprüfung gegen das unter Administration →
   Zertifikate hinterlegte Zertifikat des Host Agents (über die IP-Adresse ohne Hostnamen-Prüfung).
   Die Discovery läuft so ohne Warnungen; den sapstartsrv erreicht OSLO dabei über HTTP.
+
+- **Test vom 2026-12-02** (SLES for SAP 15 SP6, ABAP mit HANA unter eigener SID):
+  - Bündel der OSLO-Operationen: Discovery zeigt Version und Zustand richtig; Update von
+    „veraltet“ auf „aktuell“ (1.1.2); eine von Hand veränderte Datei erscheint als „verändert“,
+    ein Update repariert sie.
+  - Instanz-Agent neu starten, normal und forciert: funktioniert, danach läuft ein frisch
+    gestarteter sapstartsrv, die Instanz läuft weiter. Auf Hosts ohne aktuelles Bündel sind beide
+    Einträge ausgegraut.
+  - Eigene Operationen: Ein Skript mit Exit-Code ungleich 0 zeigt die Fehlerzeile; ein sehr
+    kurzes Skript endet richtig.
+  - `GetSystemInstanceList` einer ABAP-Instanz enthält die HANA-Instanz mit eigener SID nicht
+    (bisher nur angenommen).
+  - Datenbanken: HANA erscheint mit passenden Einträgen. MaxDB-Datenbanken von Content Servern
+    erscheinen nicht; ob `ListDatabases` des Host Agents sie meldet, ist noch offen.
+  - CPU und Arbeitsspeicher stimmen. `ITSAMOperatingSystem` nennt nur den Kernel
+    („Linux 6.4.0-…“); den Namen der Distribution liefert seitdem `oslo_version` aus
+    `/etc/os-release`.
+  - Bei einer Host-Operation kam `OSLO_STAGE` nicht an; vermutlich hatte der Host selbst keine
+    Stufe (bei Host-Operationen zählt nur die des Hosts). Seitdem steht im Protokoll jeder
+    eigenen Operation eine Zeile „Context parameters: …“.
 
 Noch nicht gegen echte Hosts getestet:
 
@@ -642,6 +663,9 @@ auf und liest die Ausgabe laufend ins Protokoll.
   Systeme `SAPSYSTEMNAME`, `SAPSYSTEM`, `SAPLOCALHOST`, `PHYSICAL_HOSTNAME`,
   `SERVICE_CLASS` (`Instance`) und `SERVICE_SUBTYPE`; für Hosts `PHYSICAL_HOSTNAME`,
   `RealHostName`, `OS_TYPE`, `OS_VERSION`, `CPUS`, `MEMAV`.
+- **Im Protokoll** steht je Host bzw. Instanz eine Zeile „Context parameters: …“ mit allen
+  übergebenen Kontextparametern (ohne die `PARAM-*`, die einmal für die Aktivität stehen); so
+  lässt sich prüfen, was ein Skript bekommt.
 - **`OSLO_STAGE` und `OSLO_POOL`** übergibt OSLO zusätzlich: die Stufe als Kürzel (`sbx`
   Sandbox, `dev` Entwicklung, `qas` Qualität, `pre` Vorproduktion, `prd` Produktion) und den
   Namen des Pools. Bei Instanzen und Systemen gelten die des Systems; hat das System keine
@@ -739,9 +763,20 @@ eine höhere Rolle verlangen, nie eine niedrigere (`platform_settings` `bundle.o
 - **forciert** (zweiter Klick): für einen sapstartsrv, der nicht mehr antwortet. Das Skript
   beendet den Prozess (TERM, nach 10 Sekunden KILL) und startet ihn mit
   `sapcontrol -nr <NR> -function StartService <SID>`; die Instanz läuft weiter.
-- Annahmen, an einem echten Host noch nicht geprüft: Das `sapcontrol` des Host Agents
+- An einem echten Host geprüft (2026-12-02): Das `sapcontrol` des Host Agents
   (`/usr/sap/hostctrl/exe/sapcontrol`) erreicht den sapstartsrv als root lokal; der Prozess
   ist an seinem Profil `pf=/usr/sap/<SID>/SYS/profile/<SID>_<Name><NR>_<Host>` zu erkennen.
+
+**Name des Betriebssystems:** `oslo_version` gibt ab dem Bündel nach 1.1.2 zusätzlich
+`oslo_host os=<PRETTY_NAME>` aus `/etc/os-release` aus (z. B. „SUSE Linux Enterprise Server 15
+SP6“). OSLO zeigt ihn als Betriebssystem, den Kernel aus `GetComputerSystem` als Detail. Ohne
+Bündel oder mit einem älteren zeigt OSLO weiter den Kernel.
+
+**Parameter für Operationen des Bündels** stehen in `operations.json` unter `parameters` (Name,
+Typ `STRING`/`INTEGER`/`BOOLEAN`, `required`, `default`, `pattern`, Texte je Sprache in
+`labels` und `helps`) und kommen in der `.conf` als `$[PARAM-<Name>]` an, z. B.
+`Command: …/skript.sh $[OSLO_STAGE] $[PARAM-RESTART]`. OSLO fragt sie beim Start im selben
+Dialog ab wie bei eigenen Operationen; leere optionale Werte fehlen, folgende rücken auf.
 
 Als „nicht installiert“ gilt ein Host nur, wenn der Host Agent `oslo_version` nicht startet.
 Scheitert das Lesen danach, zeigt die Discovery eine Warnung mit dem Grund (das Update bricht

@@ -65,7 +65,7 @@ export function HostsTable({ rows, selection, onSelect, onOpen, openId }: Props)
                 <StatusBadge status={reachOf(host)} prefix="reach" />
               </td>
               <td>{host.hostagent_version ?? ""}</td>
-              <td>{host.os ?? ""}</td>
+              <td title={host.os_kernel && host.os_kernel !== host.os ? host.os_kernel : undefined}>{host.os ?? ""}</td>
               <td>{host.instance_count}</td>
               <td>{host.pool?.name ?? ""}</td>
               <td>

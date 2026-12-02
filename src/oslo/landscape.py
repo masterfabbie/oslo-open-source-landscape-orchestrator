@@ -205,7 +205,9 @@ async def landscape_snapshot(session: AsyncSession, catalog: Catalog, user: User
             "address": h.address,
             "reachable": h.reachable,
             "hostagent_version": h.hostagent_version,
-            "os": " ".join(p for p in (h.os_name, h.os_version) if p) or None,
+            # The name from /etc/os-release if the bundle reported it, else the kernel.
+            "os": h.os_pretty_name or " ".join(p for p in (h.os_name, h.os_version) if p) or None,
+            "os_kernel": " ".join(p for p in (h.os_name, h.os_version) if p) or None,
             "tags": h.tag_list,
             "last_discovery_at": h.last_discovery_at,
             "last_error": h.last_error,

@@ -511,7 +511,11 @@ Wichtige Entwurfsentscheidungen:
   Admin) ruft `oslo_update` auf, der Host lädt `/bundle/payload.tar.gz` und `.sig` (öffentlich,
   ohne Anmeldung) und prüft selbst Signatur, Dateinamen (`oslo_*.conf`, `oslo/…`, keine Links)
   und `SHA256SUMS`; ersetzt werden nur OSLO-Dateien, per Umbenennen (laufende Skripte behalten
-  ihre Kopie). Die Hosts dürfen OSLO per HTTPS erreichen (Eigentümer, 2026-11-23). Jede
+  ihre Kopie). Die Hosts dürfen OSLO per HTTPS erreichen (Eigentümer, 2026-11-23).
+  `oslo_version` meldet zusätzlich `oslo_host os=<PRETTY_NAME>` aus `/etc/os-release`
+  (`OSLO_OS_RELEASE` nur für Tests), gespeichert als `hosts.os_pretty_name` (Migration 0016,
+  `bundles.HostBundle`); die Oberfläche zeigt ihn statt des Kernels, den Kernel als Detail
+  (Wunsch des Eigentümers, 2026-12-02). Jede
   Discovery ruft `oslo_version` auf (wie eigene Operationen: asynchron, dann Abfrage) und
   speichert `hosts.bundle_version`/`bundle_integrity`/`bundle_checked_at` (Migration 0013);
   unbekannte Operation heißt „nicht installiert“. Zustand (`bundles.host_state`, im Browser
@@ -725,6 +729,14 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
   Warnung bzw. Fehler und lassen den Zustand. Der Mock bildet beides nach
   (`MockLandscape.finish_between_calls`, `MockOperationRun.delivered`). `saphostctrl`:
   `-function GetOperationResults -id <ID>`.
+- **Test vom 2026-12-02** (Bündel 1.1.2): Discovery und Update des Bündels (veraltet →
+  aktuell, verändert → repariert), Neustart des Instanz-Agents normal und forciert
+  (Annahmen im Skript bestätigt), Ausgrauen ohne aktuelles Bündel, Fehlerzeile bei Exit-Code,
+  kurzes Skript, Neu registrieren bricht bei laufender Instanz ab, Abmelden aus dem Tool.
+  Offen aus dem Tool: Abbruch eigener Operationen, eigene Operationen auf Instanzen und
+  Systemen. `OSLO_STAGE` kam bei einer Host-Operation nicht an (vermutlich Host ohne Stufe);
+  seitdem schreibt `_run_host_operation` die Kontextparameter ins Protokoll („Context
+  parameters: …“, ohne `PARAM-*`).
 - **Operationsvorlagen und Einplanen** (2026-11-21): Eine Vorlage mit festen Zielen (System
   stoppen → eigene Operation auf zwei Hosts als Massenoperation → System starten) lief
   erfolgreich, auch als eingeplante Operation; Zeitplan und Protokoll zeigen die Schritte richtig.
@@ -764,14 +776,16 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
 4. **Geschützte Methoden am sapstartsrv:** Geklärt: Lesen geht mit `sapadm`, `StopSystem`
    nicht. Ob `<sid>adm` für `StartSystem` reicht, ist ohne Belang, weil das Tool es nicht
    mehr nutzt.
-5. **Datenbanken:** Der Schlüssel `Database/Vendor` ist angenommen.
-6. **Verschachtelung bei `GetComputerSystem`:** Der Client sucht Klassen in jeder Tiefe. Die
-   echte Struktur ist nicht mit der des Mocks verglichen.
+5. **Datenbanken:** Der Schlüssel `Database/Vendor` ist angenommen. HANA erscheint am echten
+   Host mit passenden Einträgen (2026-12-02); MaxDB von Content Servern erscheint nicht, ob
+   `ListDatabases` sie meldet, ist offen.
+6. **Verschachtelung bei `GetComputerSystem`:** Der Client sucht Klassen in jeder Tiefe; am
+   echten Host stimmen Kernel, CPU und Arbeitsspeicher (2026-12-02). `ITSAMOperatingSystem`
+   nennt nur den Kernel, daher der Name aus `/etc/os-release` über `oslo_version`.
 7. **HTTPS:** Geklärt für den Host Agent (Port 1129), mit und ohne Zertifikatsprüfung. Offen
    ist HTTPS zum sapstartsrv (ToDo 13).
-8. **`GetSystemInstanceList` bei getrennter Datenbank-SID:** Dass die Liste eines
-   ABAP-Systems die HANA-Instanz nicht enthält, ist aus den getrennten SIDs abgeleitet, aber
-   nicht direkt beobachtet.
+8. **`GetSystemInstanceList` bei getrennter Datenbank-SID:** Geklärt (2026-12-02): Die Liste
+   der ABAP-Instanz enthält die HANA-Instanz mit eigener SID nicht.
 
 Wenn ein Test eine Annahme bestätigt oder widerlegt: Mock, Client und Tests anpassen und den
 Abschnitt „Teststand gegen echte Hosts“ hier und im README aktualisieren.
@@ -793,11 +807,12 @@ und freigeben lassen:
 9. ~~Bereich „Schedules“ für alle geplanten Operationen.~~ Erledigt 2026-11-22 (Operationen → Einplanungen).
 10. ~~Konzept für OSLO-eigene Operationen: Dateien in `operations.d` verteilen und prüfen.~~
     Erledigt 2026-11-23 (signiertes Bündel, siehe „OSLO-Operationen“). Neustart des Instanz-Agents
-    (normal und forciert) im Bündel seit 2026-11-25 (`operations.json`). Offen: Test des
-    Bündels und des Neustarts an einem echten Host.
+    (normal und forciert) im Bündel seit 2026-11-25 (`operations.json`), beides am
+    2026-12-02 an einem echten Host geprüft.
 11. Prüfung vor dem Neu-Registrieren des Instanz-Agents festlegen (heute: Abbruch, solange ein
     Prozess der Instanz läuft; gewünscht 2026-11-21). Am Host lief Neu registrieren trotz
-    laufender Prozesse durch. Vorschlag: nur bei abgelehnter Verbindung weitermachen, sonst
+    laufender Prozesse durch; am 2026-12-02 brach es bei laufender Instanz richtig ab. Offen
+    bleibt der Fall eines nicht antwortenden sapstartsrv. Vorschlag: nur bei abgelehnter Verbindung weitermachen, sonst
     abbrechen; zusätzlich `ListInstances` mit `S-RUNNING` am Host Agent prüfen.
 12. ~~Pools bearbeiten (Name, Beschreibung).~~ Erledigt 2026-11-22.
 13. HTTPS zum Instanz-Agent (sapstartsrv, Port 5NN14) als Einstellung je System oder Instanz,
@@ -818,7 +833,6 @@ und freigeben lassen:
 - kein Probelauf für Operationsvorlagen
 - Werte, nach denen eine Vorlage beim Start fragt, lassen sich nur im Editor der Vorlage
   einplanen, nicht unter Operationen → Einplanungen
-- Neustart des Instanz-Agents nicht an einem echten Host geprüft (Annahmen im README)
 - Bündel der OSLO-Operationen nur für UNIX-Hosts
 - keine Kernel-Repositories (Ablage der Kernel-Versionen für Kernel-Tausch-Skripte)
 - keine Hooks und kein HTTP-Provider für eigene Operationen

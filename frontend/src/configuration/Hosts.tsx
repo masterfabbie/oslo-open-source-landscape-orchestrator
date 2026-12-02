@@ -295,7 +295,10 @@ export function HostPage({ id }: { id: number }) {
                 {host.bundle_version && host.bundle_version !== "none" && <span className="oslo-mono">{host.bundle_version}</span>}
               </dd>
               <dt>{t("field.os")}</dt>
-              <dd>{[host.os_name, host.os_version].filter(Boolean).join(" ")}</dd>
+              <dd>
+                {host.os_pretty_name ?? [host.os_name, host.os_version].filter(Boolean).join(" ")}
+                {host.os_pretty_name && <span className="oslo-sub oslo-mono">{[host.os_name, host.os_version].filter(Boolean).join(" ")}</span>}
+              </dd>
               <dt>{t("field.cpus")}</dt>
               <dd>{host.cpu_count ?? ""}</dd>
               <dt>{t("field.memory")}</dt>

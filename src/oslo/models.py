@@ -137,6 +137,9 @@ class Host(Base):
 
     os_name: Mapped[str | None] = mapped_column(String(255))
     os_version: Mapped[str | None] = mapped_column(String(255))
+    # PRETTY_NAME from /etc/os-release, read by oslo_version of the OSLO operations bundle,
+    # e.g. "SUSE Linux Enterprise Server 15 SP6"; the host agent only reports the kernel.
+    os_pretty_name: Mapped[str | None] = mapped_column(String(255))
     cpu_count: Mapped[int | None] = mapped_column(Integer)
     memory_kb: Mapped[int | None] = mapped_column(Integer)
 

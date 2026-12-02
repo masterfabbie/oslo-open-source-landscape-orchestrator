@@ -82,8 +82,12 @@ async def test_scripts_get_stage_and_pool(app, api, landscape):
         landscape.operation_runs.clear()
         response = await api.post(path, json={"parameters": {"RC": 0}})
         assert response.status_code == 202, response.text
-        assert (await finished(app, api, response.json()["id"]))["status"] == "SUCCEEDED"
+        activity = await finished(app, api, response.json()["id"])
+        assert activity["status"] == "SUCCEEDED"
+        logged.extend(e["message"] for e in activity["entries"])
         return next(iter(landscape.operation_runs.values())).arguments
+
+    logged: list[str] = []
 
     # The system has neither stage nor pool: those of the host.
     assert (await arguments("/api/instances/2/operations/oslo_test"))[-2:] == ["dev", "ERP"]
@@ -95,6 +99,10 @@ async def test_scripts_get_stage_and_pool(app, api, landscape):
     await api.put(f"/api/systems/{system_id}/pool", json={"pool_id": crm})
     assert (await arguments("/api/instances/2/operations/oslo_test"))[-2:] == ["prd", "CRM"]
     assert (await arguments("/api/hosts/1/operations/oslo_host"))[-2:] == ["dev", "ERP"]
+    # The context parameters are in the log of the activity, the parameters are not repeated.
+    context = [m for m in logged if m.startswith("Context parameters: ")]
+    assert "OSLO_POOL=ERP" in context[-1] and "OSLO_STAGE=dev" in context[-1]
+    assert "PHYSICAL_HOSTNAME=sapapp1" in context[-1] and "PARAM-" not in context[-1]
 
 
 async def test_unreachable_hosts_by_stage(app, api):

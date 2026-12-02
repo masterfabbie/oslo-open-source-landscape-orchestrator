@@ -1533,6 +1533,14 @@ class OperationRunner:
                 f"{prefix}{host.name} needs the OSLO operations {spec.bundle_version} "
                 f"(installed: {installed}); update the OSLO operations of the host first"
             )
+        context = {k: v for k, v in arguments.items() if not k.startswith("PARAM-")}
+        if context:
+            # What the host agent gets besides the parameters, e.g. OSLO_STAGE; to check what
+            # a script receives. PARAM-* are logged once for the activity.
+            await log(
+                "INFO",
+                "Context parameters: " + ", ".join(f"{k}={v}" for k, v in sorted(context.items())),
+            )
         try:
             async with self._clients.hostagent(host) as agent:
                 started = await agent.execute_async(spec.agent_operation, arguments)
@@ -1641,10 +1649,12 @@ class OperationRunner:
             raise
         try:
             async with self._clients.hostagent(host) as agent:
-                version, integrity = await read_host_bundle(agent, self._pause)
+                found = await read_host_bundle(agent, self._pause)
         except SoapError as exc:
             raise OperationFailedError(f"The installed version could not be read: {exc}") from exc
+        version, integrity = found.version, found.integrity
         host.bundle_version, host.bundle_integrity = version, integrity
+        host.os_pretty_name = found.os_pretty_name
         host.bundle_checked_at = _now()
         await session.commit()
         if version != active or integrity != "ok":

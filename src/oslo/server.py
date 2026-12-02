@@ -126,6 +126,7 @@ def main() -> None:
         # sapapp1 has an old version from the bootstrap package, sapdb1 none.
         sapapp1 = transport.landscape.host("sapapp1")
         sapapp1.bundle_version, sapapp1.bundle_key = "0.9.0", "auto"
+        sapapp1.os_pretty_name = "SUSE Linux Enterprise Server 15 SP6"
     config = uvicorn.Config(
         app, host=args.host, port=args.port, ssl_certfile=certfile, ssl_keyfile=keyfile
     )

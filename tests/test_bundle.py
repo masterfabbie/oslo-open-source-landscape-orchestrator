@@ -110,6 +110,9 @@ def test_bootstrap_package_and_output():
     assert bundle.parse_output(
         ["Info: OSLO operations: version: oslo_bundle version=1.0.0", "oslo_bundle integrity=ok"]
     ) == {"version": "1.0.0", "integrity": "ok"}
+    assert bundle.parse_output(["Info: OSLO operations: version: oslo_host os=SLES 15 SP6 "]) == {
+        "os": "SLES 15 SP6"
+    }
 
 
 def test_command_line(tmp_path, capsys):
@@ -148,14 +151,24 @@ def test_scripts_install_check_and_update(tmp_path):
         command = ["sh", str(script), "--local", str(payload), str(sig), str(key), str(target)]
         return subprocess.run(command, capture_output=True, text=True, check=False)
 
+    os_release = tmp_path / "os-release"
+    os_release.write_text('NAME="SLES"\nPRETTY_NAME="SUSE Linux Enterprise Server 15 SP6"\n')
+
     def version() -> str:
         script = ops / "oslo" / "oslo_version.sh"
-        return subprocess.run(["sh", str(script)], capture_output=True, text=True).stdout
+        env = os.environ | {"OSLO_OS_RELEASE": str(os_release)}
+        return subprocess.run(["sh", str(script)], capture_output=True, text=True, env=env).stdout
 
     first = update(*write("1.0.0"))
     assert first.returncode == 0, first.stdout + first.stderr
     assert "oslo_bundle installed=1.0.0" in first.stdout
-    assert version() == "oslo_bundle version=1.0.0\noslo_bundle integrity=ok\n"
+    assert version() == (
+        "oslo_bundle version=1.0.0\noslo_bundle integrity=ok\n"
+        "oslo_host os=SUSE Linux Enterprise Server 15 SP6\n"
+    )
+    assert bundle.parse_output(version().splitlines())["os"] == (
+        "SUSE Linux Enterprise Server 15 SP6"
+    )
     assert os.access(ops / "oslo" / "oslo_update.sh", os.X_OK)
 
     # Files of the customer and the files of the bootstrap package stay; old OSLO files go.
@@ -519,3 +532,19 @@ async def test_version_that_cannot_be_read_is_no_missing_bundle(app, api, landsc
     assert response.status_code == 200, response.text
     assert any("OSLO operations could not be read" in w for w in response.json()["warnings"])
     assert (await api.get("/api/hosts/1")).json()["bundle_version"] == "1.0.0"
+
+
+async def test_name_of_the_operating_system(app, api, landscape):
+    """oslo_version reports PRETTY_NAME of /etc/os-release; without it the kernel is shown."""
+    sapapp1 = landscape.host("sapapp1")
+    sapapp1.bundle_version = "1.0.0"
+    sapapp1.os_pretty_name = "SUSE Linux Enterprise Server 15 SP6"
+    host = await discover(api)
+    assert host["os_pretty_name"] == "SUSE Linux Enterprise Server 15 SP6"
+    rows = {h["name"]: h for h in (await api.get("/api/landscape")).json()["hosts"]}
+    assert rows["sapapp1"]["os"] == "SUSE Linux Enterprise Server 15 SP6"
+    assert rows["sapapp1"]["os_kernel"].startswith("Linux")
+    assert rows["sapdb1"]["os"] == rows["sapdb1"]["os_kernel"]  # no bundle there
+
+    sapapp1.os_pretty_name = None  # an older bundle
+    assert (await discover(api))["os_pretty_name"] is None

@@ -43,7 +43,9 @@ export interface HostRow {
   address: string;
   reachable: boolean | null;
   hostagent_version: string | null;
+  // Name from /etc/os-release if known, else the kernel (os_kernel).
   os: string | null;
+  os_kernel?: string | null;
   tags: string[];
   last_discovery_at: string | null;
   last_error: string | null;

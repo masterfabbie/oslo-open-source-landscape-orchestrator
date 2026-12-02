@@ -195,22 +195,33 @@ async def follow_operation(
     raise SoapFaultError(f"{name} did not finish in time")
 
 
+@dataclass(frozen=True)
+class HostBundle:
+    """What oslo_version reports: version ("none": not installed), integrity ("ok" or
+    "modified") and the name of the operating system from /etc/os-release (bundles from
+    1.1.3 on)."""
+
+    version: str
+    integrity: str | None
+    os_pretty_name: str | None = None
+
+
 async def read_host_bundle(
     agent: HostAgentClient, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
-) -> tuple[str, str | None]:
-    """(version, integrity) of the OSLO operations on a host; ("none", None) if the host agent
-    refuses to start oslo_version (not configured in operations.d). Any other error, e.g. in
-    reading the results, is raised, so that it is shown and the stored state stays."""
+) -> HostBundle:
+    """What oslo_version reports on a host; version "none" if the host agent refuses to start
+    oslo_version (not configured in operations.d). Any other error, e.g. in reading the
+    results, is raised, so that it is shown and the stored state stays."""
     try:
         started = await agent.execute_async(VERSION_OPERATION)
     except OperationFault:
         raise
     except SoapFaultError:
-        return "none", None
+        return HostBundle("none", None)
     if not started.operation_id:
         raise SoapFaultError(f"{VERSION_OPERATION}: the host agent returned no operation ID")
     lines = await follow_operation(agent, VERSION_OPERATION, started.operation_id, sleep=sleep)
     values = parse_output(lines)
     if "version" not in values:
         raise SoapFaultError(f"{VERSION_OPERATION} printed no version: {' | '.join(lines)[:300]}")
-    return values["version"][:32], values.get("integrity")
+    return HostBundle(values["version"][:32], values.get("integrity"), values.get("os"))

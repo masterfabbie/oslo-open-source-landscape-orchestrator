@@ -52,6 +52,8 @@ _MEMBER = re.compile(r"^(oslo_[A-Za-z0-9_-]+\.conf|oslo|oslo/[A-Za-z0-9_.-]+)$")
 # Not part of a bundle: they come with the bootstrap package and stay on updates.
 HOST_ONLY = ("oslo/bundle_key.pem", "oslo/oslo.cfg")
 _OUTPUT = re.compile(r"oslo_bundle (version|integrity|installed)=(\S+)")
+# Name of the operating system from /etc/os-release (may contain spaces).
+_OS_OUTPUT = re.compile(r"oslo_host os=(.+?)\s*$")
 
 
 class BundleError(ValueError):
@@ -418,12 +420,15 @@ def bootstrap_archive(
 
 
 def parse_output(lines: list[str]) -> dict[str, str]:
-    """Values the bundle scripts print, e.g. {"version": "1.0.0", "integrity": "ok"}."""
+    """Values the bundle scripts print, e.g. {"version": "1.0.0", "integrity": "ok",
+    "os": "SUSE Linux Enterprise Server 15 SP6"}."""
     values: dict[str, str] = {}
     for line in lines:
         match = _OUTPUT.search(line)
         if match:
             values[match.group(1)] = match.group(2)
+        elif match := _OS_OUTPUT.search(line):
+            values["os"] = match.group(1)[:255]
     return values
 
 

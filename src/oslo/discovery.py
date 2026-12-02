@@ -109,12 +109,14 @@ async def _read_bundle(agent: HostAgentClient, host: Host, now: datetime) -> str
     """Version of the OSLO operations on the host (bundles.py); a warning if it could not be
     read. Not knowing oslo_version is no error: the bundle is not installed."""
     try:
-        version, integrity = await read_host_bundle(agent)
+        found = await read_host_bundle(agent)
     except SoapError as exc:
         return f"The version of the OSLO operations could not be read ({exc})"
-    host.bundle_version = version
-    host.bundle_integrity = integrity
+    host.bundle_version = found.version
+    host.bundle_integrity = found.integrity
     host.bundle_checked_at = now
+    # Older bundles and hosts without the bundle do not report it; the kernel is shown then.
+    host.os_pretty_name = found.os_pretty_name
     return None
 
 
