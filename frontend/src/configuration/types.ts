@@ -55,6 +55,12 @@ export interface DatabaseInfo {
   vendor: string | null;
   release: string | null;
   last_status: string;
+  // Like instances: part of at most one system.
+  system_id?: number | null;
+  label?: string;
+  host_id?: number;
+  host_name?: string;
+  suggested_system_id?: number | null;
 }
 
 export interface HostDetail extends HostInfo {
@@ -72,6 +78,7 @@ export interface SystemInfo {
   depends_on_ids: number[];
   required_by_ids: number[];
   instances: InstanceInfo[];
+  databases?: DatabaseInfo[];
 }
 
 export interface PoolInfo {

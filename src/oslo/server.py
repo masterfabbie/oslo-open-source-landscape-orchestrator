@@ -112,7 +112,7 @@ def main() -> None:
 
     transport = None
     if args.mock:
-        from .mock.landscape import MockLandscape, default_landscape_config
+        from .mock.landscape import MockDatabase, MockLandscape, default_landscape_config
         from .mock.transport import MockLandscapeTransport
 
         transport = MockLandscapeTransport(MockLandscape.from_dict(default_landscape_config()))
@@ -127,6 +127,8 @@ def main() -> None:
         sapapp1 = transport.landscape.host("sapapp1")
         sapapp1.bundle_version, sapapp1.bundle_key = "0.9.0", "auto"
         sapapp1.os_pretty_name = "SUSE Linux Enterprise Server 15 SP6"
+        # A database that is no instance, like the MaxDB of a content server.
+        sapapp1.databases.append(MockDatabase("DEV", "sap", vendor="ADA"))
     config = uvicorn.Config(
         app, host=args.host, port=args.port, ssl_certfile=certfile, ssl_keyfile=keyfile
     )

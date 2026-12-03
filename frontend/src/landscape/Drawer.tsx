@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { BundleReady } from "../lib/categories";
 import { hasRole } from "../lib/i18n";
-import type { Activity, HostRow, InstanceRow, OperationDef, ProcessList, SystemRow } from "../lib/types";
+import type { Activity, DatabaseRow, HostRow, InstanceRow, OperationDef, ProcessList, SystemRow } from "../lib/types";
 import { reachOf } from "./filter";
 import { OperationMenus } from "./OperationMenus";
 import type { Selection } from "./selection";
@@ -133,6 +133,7 @@ export function SystemDrawer({
   bundleReady,
   notify,
   onOpenInstance,
+  onOpenDatabase,
 }: {
   system: SystemRow | undefined;
   operations: OperationDef[];
@@ -141,6 +142,7 @@ export function SystemDrawer({
   bundleReady?: BundleReady;
   notify: (toast: Omit<Toast, "id">) => void;
   onOpenInstance: (id: number) => void;
+  onOpenDatabase?: (id: number) => void;
 }) {
   const { t, role } = useApp();
   const queries = useQueryClient();
@@ -214,6 +216,23 @@ export function SystemDrawer({
           </li>
         ))}
       </ul>
+      {(system.databases ?? []).length > 0 && (
+        <>
+          <h3>{t("ui.databases")}</h3>
+          <ul className="oslo-instance-list">
+            {(system.databases ?? []).map((database) => (
+              <li key={database.id}>
+                <button type="button" onClick={() => onOpenDatabase?.(database.id)}>
+                  <StatusDot status={database.status} label={t(`status.${database.status}`)} />
+                  <span className="oslo-mono">{database.label}</span>
+                  <span className="oslo-muted">{t("ui.database")}</span>
+                  <span className="oslo-muted oslo-right">{database.host.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <h3>{t("ui.recent_activities")}</h3>
       <RecentActivities filter={`system_id=${system.id}`} />
@@ -461,3 +480,80 @@ export function HostDrawer({
     </aside>
   );
 }
+
+// --- database ------------------------------------------------------------------------------
+
+/** A database of a system that is no instance (e.g. MaxDB of a content server): status and
+ * components from ListDatabases of the host agent. OSLO does not operate it (yet). */
+export function DatabaseDrawer({
+  database,
+  system,
+  onClose,
+  onOpenSystem,
+}: {
+  database: DatabaseRow | undefined;
+  system: SystemRow | undefined;
+  onClose: () => void;
+  onOpenSystem: (id: number) => void;
+}) {
+  const { t, language } = useApp();
+  useEscape(onClose);
+  if (!database) return null;
+  return (
+    <aside className="oslo-drawer" aria-label={database.label}>
+      <Header title={database.label} subtitle={t("ui.database")} onClose={onClose}>
+        <StatusBadge status={database.status} />
+      </Header>
+      <dl className="oslo-facts">
+        <dt>{t("field.system")}</dt>
+        <dd>
+          {system ? (
+            <button type="button" className="link" onClick={() => onOpenSystem(system.id)}>
+              {system.name}
+            </button>
+          ) : (
+            "–"
+          )}
+        </dd>
+        <dt>{t("field.host")}</dt>
+        <dd>{database.host.name}</dd>
+        <dt>{t("field.type")}</dt>
+        <dd className="oslo-mono">{[database.vendor, database.type].filter(Boolean).join(" ")}</dd>
+        <dt>{t("field.release")}</dt>
+        <dd>{database.release ?? "–"}</dd>
+        <dt>{t("field.status")}</dt>
+        <dd className="oslo-mono">{database.db_status}</dd>
+        <dt>{t("field.checked_at")}</dt>
+        <dd>{formatTime(database.status_checked_at, language) || "–"}</dd>
+      </dl>
+      <p className="oslo-muted">{t("db.no_operations")}</p>
+      <h3>{t("db.components")}</h3>
+      {database.components.length ? (
+        <ul className="oslo-instance-list">
+          {database.components.map((component) => (
+            <li key={component.name}>
+              <span className="oslo-instance-row">
+                <StatusDot status={DB_COLORS[component.status] ?? "UNKNOWN"} label={component.status} />
+                <span>{component.description || component.name}</span>
+                <span className="oslo-muted oslo-right">{component.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="oslo-muted">{t("db.no_components")}</p>
+      )}
+    </aside>
+  );
+}
+
+// Status of the host agent as a status colour, like models.DATABASE_COLORS.
+const DB_COLORS: Record<string, string> = {
+  RUNNING: "GREEN",
+  STOPPED: "GRAY",
+  STARTING: "YELLOW",
+  STOPPING: "YELLOW",
+  WARNING: "YELLOW",
+  INSERVICE: "YELLOW",
+  ERROR: "RED",
+};

@@ -156,6 +156,21 @@ Wichtige Entwurfsentscheidungen:
   Anwendungsinstanzen, Zuordnung zu dem einen System, das die SID schon enthält) werden nie
   automatisch übernommen. „Hängt ab von“ je Instanz wird aus den Rollen abgeleitet (nur
   Anwendungsserver hängen ab, von Datenbank und zentralen Diensten) und nur angezeigt.
+- **Datenbanken in Systemen** (Wunsch des Eigentümers, 2026-12-03, Vorbild „Other Database“
+  in LaMa): Datenbanken, die keine Instanz sind (MaxDB eines Content Servers), haben
+  `databases.system_id` und `components` (Migration 0017, Batch-Neuaufbau ist hier sicher, weil
+  keine Tabelle auf `databases` verweist). Zuordnen nur von Hand mit Vorschlag
+  (`systems.database_suggestions`: das eine System mit Instanzen einer SID gleich dem Namen der
+  Datenbank), API `/api/databases`, `POST /api/systems/{id}/databases`, `DELETE …/{database_id}`;
+  im Konfigurationsprotokoll beim System (`config_log._database`), im Export beim System
+  (Bezug Host, Name, Typ). Nur anzeigen: Zeile in der Landschaft (`database_row`, nicht
+  auswählbar), Detailleiste `DatabaseDrawer` mit Komponenten, Kästchen in Landschaft und
+  Übersicht. Der Status zählt für den Systemstatus (`Database.color`, `DATABASE_COLORS`),
+  Entscheidung des Eigentümers; Systemoperationen lassen sie aus (Starten/Stoppen kommt später).
+  `System.databases` lädt per `selectin`; neue Systeme bekommen `databases=[]`. „Status
+  aktualisieren“ fragt auch die Hosts der Datenbanken. Content Server (`CONTENTSERVER`) haben den
+  Instanztyp `contentserver` (Rolle weiter Anwendungsserver). Der Mock kennt
+  `MockDatabase.vendor` und `running`; `oslo-server --mock` gibt `sapapp1` eine MaxDB `DEV`.
 - **Bezeichnung einer Instanz** ist `SID/NR`; gibt es SID/NR auf mehreren Hosts, kommt der
   Instanz-Hostname dazu (`Instance.label`, Zählung per `column_property`).
 - **Version des Host Agents** kommt aus `ExecuteOperation` `versioninfo` (synchron,
@@ -637,6 +652,8 @@ Wichtige Entwurfsentscheidungen:
 - Hosts in Pools, Stufe eines Hosts und `OSLO_STAGE`/`OSLO_POOL` testet
   `tests/test_host_pools.py` (Fixtures von `test_mass.py`; die simulierte Operation
   `OSLO_TEST` gibt beide als letzte Argumente aus).
+- Datenbanken in Systemen und den Content Server testet `tests/test_databases.py` (Fixtures von
+  `test_mass.py`).
 - Import und Export testet `tests/test_transfer.py` (Import in ein zweites, leeres OSLO gegen
   dieselbe simulierte Landschaft, `second_oslo`).
 - Zertifikate testet `tests/test_certificates.py` mit echten TLS-Servern auf 127.0.0.1 und
@@ -777,8 +794,8 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
    nicht. Ob `<sid>adm` für `StartSystem` reicht, ist ohne Belang, weil das Tool es nicht
    mehr nutzt.
 5. **Datenbanken:** Der Schlüssel `Database/Vendor` ist angenommen. HANA erscheint am echten
-   Host mit passenden Einträgen (2026-12-02); MaxDB von Content Servern erscheint nicht, ob
-   `ListDatabases` sie meldet, ist offen.
+   Host mit passenden Einträgen (2026-12-02); die MaxDB eines Content Servers meldet
+   `ListDatabases` mit Vendor `ADA`, Typ `sap` (per `saphostctrl`, 2026-12-03).
 6. **Verschachtelung bei `GetComputerSystem`:** Der Client sucht Klassen in jeder Tiefe; am
    echten Host stimmen Kernel, CPU und Arbeitsspeicher (2026-12-02). `ITSAMOperatingSystem`
    nennt nur den Kernel, daher der Name aus `/etc/os-release` über `oslo_version`.
@@ -836,7 +853,8 @@ und freigeben lassen:
 - Bündel der OSLO-Operationen nur für UNIX-Hosts
 - keine Kernel-Repositories (Ablage der Kernel-Versionen für Kernel-Tausch-Skripte)
 - keine Hooks und kein HTTP-Provider für eigene Operationen
-- keine eigenen Datenbank-Operationen (`StartDatabase`, `StopDatabase`)
+- keine eigenen Datenbank-Operationen (`StartDatabase`, `StopDatabase`); Datenbanken in
+  Systemen werden nur angezeigt
 - jede SID nur einmal
 - Abhängigkeiten zwischen Systemen werden nicht automatisch erkannt
 - eine Instanz gehört zu höchstens einem System; Verschieben geht nur über Entfernen und

@@ -3,7 +3,7 @@
 // that is closed at first. Systems or instances can be selected.
 
 import { useEffect, useState } from "react";
-import type { InstanceRow, SystemRow, TargetType } from "../lib/types";
+import type { DatabaseRow, InstanceRow, SystemRow, TargetType } from "../lib/types";
 import type { Selection } from "./selection";
 import { StatusBadge, StatusDot, useApp } from "./ui";
 
@@ -14,8 +14,10 @@ interface Props {
   onSelect: (kind: TargetType, ids: number[], add: boolean) => void;
   onOpen: (id: number) => void;
   onOpenInstance: (id: number) => void;
+  onOpenDatabase?: (id: number) => void;
   openId: number | null;
   openInstanceId: number | null;
+  openDatabaseId?: number | null;
 }
 
 const OPEN_KEY = "lo.landscape.open";
@@ -35,6 +37,8 @@ export function SystemsTable({
   onSelect,
   onOpen,
   onOpenInstance,
+  onOpenDatabase,
+  openDatabaseId,
   openId,
   openInstanceId,
 }: Props) {
@@ -136,6 +140,9 @@ export function SystemsTable({
                     {system.instances.map((i) => (
                       <StatusDot key={i.id} status={i.status} />
                     ))}
+                    {(system.databases ?? []).map((d) => (
+                      <StatusDot key={`db${d.id}`} status={d.status} />
+                    ))}
                   </span>
                   <span className="oslo-sub">{hosts.join(", ")}</span>
                 </td>
@@ -193,9 +200,37 @@ export function SystemsTable({
                       </tr>
                     );
                 };
+                // Databases are not selectable (no operations yet); hidden while the instance
+                // type filter shows only some instances.
+                const databases = instances.length === system.instances.length ? (system.databases ?? []) : [];
+                const renderDatabase = (database: DatabaseRow) => (
+                  <tr
+                    key={`db${database.id}`}
+                    className={`oslo-instance oslo-database${openDatabaseId === database.id ? " oslo-current-row" : ""}`}
+                  >
+                    <td className="oslo-check" />
+                    <td className="oslo-indent">
+                      <button type="button" className="oslo-open oslo-mono" onClick={() => onOpenDatabase?.(database.id)}>
+                        {database.label}
+                      </button>
+                      <span className="oslo-sub">{t("ui.database")}</span>
+                    </td>
+                    <td>
+                      <StatusBadge status={database.status} />
+                    </td>
+                    <td>
+                      <a href={`/hosts/${database.host.id}`}>{database.host.name}</a>
+                    </td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                  </tr>
+                );
                 return (
                   <>
                     {main.map(renderInstance)}
+                    {databases.map(renderDatabase)}
                     {agents.length > 0 && (
                       <tr className="oslo-instance oslo-agent-group">
                         <td />

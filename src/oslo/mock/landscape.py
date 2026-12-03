@@ -141,8 +141,12 @@ class MockInstance:
 class MockDatabase:
     name: str
     type: str
-    # Instance number whose state the database follows; None means always running.
+    # Instance number whose state the database follows; None: its own state ("running").
     instance_nr: int | None = None
+    # As reported in Database/Vendor; None: the type in capitals. A real MaxDB of a content
+    # server reports vendor ADA and type sap.
+    vendor: str | None = None
+    running: bool = True
 
 
 @dataclass
@@ -436,7 +440,7 @@ class MockLandscape:
 
     def database_status(self, host: MockHost, db: MockDatabase) -> Status:
         if db.instance_nr is None:
-            return Status.RUNNING
+            return Status.RUNNING if db.running else Status.STOPPED
         instance = host.instance(db.instance_nr)
         return instance.status(self.clock()) if instance else Status.STOPPED
 

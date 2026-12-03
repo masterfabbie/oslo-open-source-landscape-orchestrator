@@ -46,6 +46,8 @@ def instance_type_key(features: str | None) -> str | None:
         return "itype.scs"
     if "ENQREP" in names:
         return "itype.ers"
+    if "CONTENTSERVER" in names:
+        return "itype.contentserver"
     if "ABAP" in names and "J2EE" in names:
         return "itype.dual"
     if "ABAP" in names:

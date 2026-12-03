@@ -12,7 +12,7 @@ import { useApp } from "../landscape/ui";
 const LIST = "/operations/custom";
 const TARGETS = ["INSTANCE", "SYSTEM", "HOST"];
 const ORDERINGS = ["parallel", "roles", "sequential"];
-const TYPES = ["hana", "scs", "ers", "abap", "java", "dual", "agent"];
+const TYPES = ["hana", "scs", "ers", "abap", "java", "dual", "contentserver", "agent"];
 const ROLES = ["viewer", "operator", "configurator", "admin"];
 const PARAMETER_TYPES = ["STRING", "INTEGER", "BOOLEAN"] as const;
 // Passed along with the own parameters (see customspec.py and the README).

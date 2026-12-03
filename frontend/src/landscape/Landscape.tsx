@@ -8,7 +8,7 @@ import { bundleReadiness } from "../lib/categories";
 import type { InstanceRow, OperationDef, Snapshot, TargetType } from "../lib/types";
 import { ActionBar } from "./ActionBar";
 import { CommandPalette } from "./CommandPalette";
-import { HostDrawer, InstanceDrawer, SystemDrawer } from "./Drawer";
+import { DatabaseDrawer, HostDrawer, InstanceDrawer, SystemDrawer } from "./Drawer";
 import { FilterBar } from "./FilterBar";
 import {
   HOST_FILTER_KEYS,
@@ -30,7 +30,7 @@ import { type Toast, Toasts } from "./Toasts";
 import { useApp, useLiveUpdates } from "./ui";
 
 type Tab = "systems" | "hosts";
-type Detail = { kind: "SYSTEM" | "INSTANCE" | "HOST"; id: number } | null;
+type Detail = { kind: "SYSTEM" | "INSTANCE" | "HOST" | "DATABASE"; id: number } | null;
 
 const EMPTY: Selection = { kind: "SYSTEM", ids: [] };
 
@@ -60,7 +60,12 @@ export function Landscape() {
   // ?system=, ?instance= or ?host= open the detail panel, e.g. from the overview.
   const [detail, setDetail] = useState<Detail>(() => {
     const params = currentParams();
-    for (const [key, kind] of [["system", "SYSTEM"], ["instance", "INSTANCE"], ["host", "HOST"]] as const) {
+    for (const [key, kind] of [
+      ["system", "SYSTEM"],
+      ["instance", "INSTANCE"],
+      ["host", "HOST"],
+      ["database", "DATABASE"],
+    ] as const) {
       const id = Number(params.get(key));
       if (id > 0) return { kind, id };
     }
@@ -77,7 +82,7 @@ export function Landscape() {
   // Keep tab and filters in the address, so a view can be bookmarked or shared.
   useEffect(() => {
     let params = currentParams();
-    for (const key of ["system", "instance", "host"]) params.delete(key);
+    for (const key of ["system", "instance", "host", "database"]) params.delete(key);
     params.set("tab", tab);
     params = writeFilter(params, systemFilter as never, SYSTEM_FILTER_KEYS);
     params = writeFilter(params, hostFilter as never, HOST_FILTER_KEYS, "hq");
@@ -207,8 +212,10 @@ export function Landscape() {
               onSelect={select}
               onOpen={(id) => setDetail({ kind: "SYSTEM", id })}
               onOpenInstance={(id) => setDetail({ kind: "INSTANCE", id })}
+              onOpenDatabase={(id) => setDetail({ kind: "DATABASE", id })}
               openId={detail?.kind === "SYSTEM" ? detail.id : null}
               openInstanceId={detail?.kind === "INSTANCE" ? detail.id : null}
+              openDatabaseId={detail?.kind === "DATABASE" ? detail.id : null}
             />
           </>
         ) : (
@@ -240,6 +247,7 @@ export function Landscape() {
           bundleReady={bundleReady}
           notify={notify}
           onOpenInstance={(id) => setDetail({ kind: "INSTANCE", id })}
+          onOpenDatabase={(id) => setDetail({ kind: "DATABASE", id })}
         />
       )}
       {detail?.kind === "INSTANCE" && (
@@ -250,6 +258,14 @@ export function Landscape() {
           onClose={() => setDetail(null)}
           onRun={execute}
           bundleReady={bundleReady}
+          onOpenSystem={(id) => setDetail({ kind: "SYSTEM", id })}
+        />
+      )}
+      {detail?.kind === "DATABASE" && (
+        <DatabaseDrawer
+          database={data.systems.flatMap((s) => s.databases ?? []).find((d) => d.id === detail.id)}
+          system={data.systems.find((s) => (s.databases ?? []).some((d) => d.id === detail.id))}
+          onClose={() => setDetail(null)}
           onOpenSystem={(id) => setDetail({ kind: "SYSTEM", id })}
         />
       )}

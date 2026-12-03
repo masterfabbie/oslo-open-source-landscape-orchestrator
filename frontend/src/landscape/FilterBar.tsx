@@ -17,7 +17,7 @@ interface Props {
 
 const STATUS = ["GREEN", "YELLOW", "RED", "GRAY", "UNKNOWN"];
 const STAGES = ["sandbox", "development", "quality", "preprod", "production"];
-const TYPES = ["hana", "scs", "ers", "abap", "java", "dual", "agent"];
+const TYPES = ["hana", "scs", "ers", "abap", "java", "dual", "contentserver", "agent"];
 
 export function FilterBar({ kind, filter, onChange, snapshot, summary }: Props) {
   const { t } = useApp();

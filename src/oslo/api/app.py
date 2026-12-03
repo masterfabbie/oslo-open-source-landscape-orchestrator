@@ -68,6 +68,7 @@ from ..models import (
     ApiToken,
     ConfigChange,
     CustomOperation,
+    Database,
     Host,
     HostTag,
     Instance,
@@ -100,11 +101,14 @@ from ..settings import Settings
 from ..status import refresh_system
 from ..systems import (
     SystemChangeError,
+    assign_databases,
     assign_instances,
     create_system,
+    database_suggestions,
     delete_system,
     suggest_name,
     suggestions,
+    unassign_database,
     unassign_instance,
     update_system,
 )
@@ -149,6 +153,9 @@ from .schemas import (
     Credentials,
     CustomOperationIn,
     CustomOperationOut,
+    DatabaseIds,
+    DatabaseListOut,
+    DatabaseOut,
     DependenciesIn,
     DiscoveryOut,
     ExportIn,
@@ -592,6 +599,27 @@ def create_app(
             result.append(data)
         return result
 
+    @api.get("/databases", response_model=list[DatabaseListOut])
+    async def list_databases(
+        session: Session,
+        unassigned: Annotated[
+            bool, Query(description="Only databases that belong to no system")
+        ] = False,
+    ) -> list[dict[str, object]]:
+        """Databases of all hosts (ListDatabases), with a suggested system if unassigned."""
+        query = select(Database).options(selectinload(Database.host)).order_by(Database.name)
+        if unassigned:
+            query = query.where(Database.system_id.is_(None))
+        proposed = await database_suggestions(session)
+        result = []
+        for database in await session.scalars(query):
+            data = DatabaseOut.model_validate(database).model_dump()
+            suggestion = proposed.get(database.id)
+            data["host_name"] = database.host.name
+            data["suggested_system_id"] = suggestion.id if suggestion else None
+            result.append(data)
+        return result
+
     @api.get("/sids", response_model=list[SidOut])
     async def list_sids(session: Session) -> list[Sid]:
         return list(await session.scalars(select(Sid).order_by(Sid.name)))
@@ -690,6 +718,21 @@ def create_app(
         system_id: int, instance_id: int, session: Session
     ) -> Response:
         await change(session, unassign_instance(session, system_id, instance_id))
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @api.post("/systems/{system_id}/databases", response_model=SystemOut)
+    async def assign_databases_route(system_id: int, body: DatabaseIds, session: Session) -> System:
+        """Add unassigned databases (e.g. the MaxDB of a content server) to a system."""
+        await change(session, assign_databases(session, system_id, body.database_ids))
+        return await load_system(session, system_id)
+
+    @api.delete(
+        "/systems/{system_id}/databases/{database_id}", status_code=status.HTTP_204_NO_CONTENT
+    )
+    async def unassign_database_route(
+        system_id: int, database_id: int, session: Session
+    ) -> Response:
+        await change(session, unassign_database(session, system_id, database_id))
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @api.put("/systems/{system_id}/dependencies", response_model=SystemOut)

@@ -45,6 +45,7 @@ from .hosts import Connection, HostChangeError, update_connection
 from .models import (
     STAGES,
     CustomOperation,
+    Database,
     Host,
     HostTag,
     Instance,
@@ -231,6 +232,7 @@ async def export_configuration(
             .options(
                 selectinload(System.instances).selectinload(Instance.host),
                 selectinload(System.instances).selectinload(Instance.sid),
+                selectinload(System.databases).selectinload(Database.host),
                 selectinload(System.depends_on),
                 selectinload(System.pool),
                 selectinload(System.tags),
@@ -245,6 +247,9 @@ async def export_configuration(
                 "tags": tag_texts(s.tags),
                 "depends_on": sorted(d.name for d in s.depends_on),
                 "instances": [_instance_ref(i) for i in s.instances],
+                "databases": [
+                    {"host": d.host.name, "name": d.name, "type": d.type} for d in s.databases
+                ],
             }
             for s in systems
         ]
@@ -573,7 +578,7 @@ async def _system(ctx: _Context, item: dict) -> tuple[str, str]:
             raise ValueError(
                 "None of its instances is known; run a discovery of its hosts, then import again"
             )
-        system = System(name=name)
+        system = System(name=name, databases=[])
         system.tags = []
         ctx.session.add(system)
         await ctx.session.flush()
@@ -582,6 +587,23 @@ async def _system(ctx: _Context, item: dict) -> tuple[str, str]:
     )
     for instance in found:
         instance.system_id = system.id
+    for ref in item.get("databases") or []:
+        database = await ctx.session.scalar(
+            select(Database)
+            .join(Host, Database.host_id == Host.id)
+            .where(
+                func.lower(Host.name) == str(ref["host"]).lower(),
+                Database.name == str(ref["name"]),
+                Database.type == str(ref.get("type") or ""),
+            )
+        )
+        label = f"database {ref['name']} ({ref['host']})"
+        if database is None:
+            missing.append(label)
+        elif database.system_id is not None and database.system_id != system.id:
+            taken.append(label)
+        else:
+            database.system_id = system.id
     pool_name = item.get("pool")
     pool = (
         await ctx.session.scalar(select(Pool).where(Pool.name == pool_name)) if pool_name else None

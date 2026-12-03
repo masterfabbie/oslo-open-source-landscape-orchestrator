@@ -16,6 +16,7 @@ interface OverviewSystem {
   status: string;
   activity: { id: number; kind: string; status: string } | null;
   instances: { id: number; label: string; status: string; agent: boolean }[];
+  databases?: { id: number; label: string; status: string }[];
 }
 
 interface AttentionItem {
@@ -150,6 +151,9 @@ export function OverviewPage() {
                                 <span className="oslo-cell-squares">
                                   {s.instances.map((i) => (
                                     <StatusDot key={i.id} status={i.status} label={`${i.label}: ${t(`status.${i.status}`)}`} />
+                                  ))}
+                                  {(s.databases ?? []).map((d) => (
+                                    <StatusDot key={`db${d.id}`} status={d.status} label={`${d.label}: ${t(`status.${d.status}`)}`} />
                                   ))}
                                 </span>
                               </a>

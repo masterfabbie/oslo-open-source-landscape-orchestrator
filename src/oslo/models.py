@@ -259,6 +259,10 @@ class System(Base):
         back_populates="system", order_by="Instance.number"
     )
     # Other systems that must run for this one, e.g. a shared database system.
+    # Databases that are not instances (e.g. MaxDB of a content server), shown with the system.
+    databases: Mapped[list[Database]] = relationship(
+        back_populates="system", order_by="Database.name", lazy="selectin"
+    )
     depends_on: Mapped[list[System]] = relationship(
         secondary=system_dependencies,
         primaryjoin=lambda: System.id == system_dependencies.c.system_id,
@@ -415,6 +419,19 @@ class Instance(Base):
             return float("inf")
 
 
+# Status of a database (clients.hostagent.DatabaseStatus names) as a status colour, so that it
+# counts for the system like an instance.
+DATABASE_COLORS = {
+    "RUNNING": "GREEN",
+    "STOPPED": "GRAY",
+    "STARTING": "YELLOW",
+    "STOPPING": "YELLOW",
+    "WARNING": "YELLOW",
+    "INSERVICE": "YELLOW",
+    "ERROR": "RED",
+}
+
+
 class Database(Base):
     __tablename__ = "databases"
     __table_args__ = (UniqueConstraint("host_id", "name", "type"),)
@@ -428,8 +445,28 @@ class Database(Base):
     release: Mapped[str | None] = mapped_column(String(64))
     last_status: Mapped[str] = mapped_column(String(16), default=STATUS_UNKNOWN)
     status_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Like instances: part of at most one system, assigned by hand (None: unassigned).
+    system_id: Mapped[int | None] = mapped_column(
+        ForeignKey("systems.id", ondelete="SET NULL"), index=True
+    )
+    # Components from ListDatabases as JSON: [{"name", "description", "status", "text"}].
+    components: Mapped[str | None] = mapped_column(Text)
 
     host: Mapped[Host] = relationship(back_populates="databases")
+    system: Mapped[System | None] = relationship(back_populates="databases")
+
+    @property
+    def color(self) -> str:
+        """The status of the database as a status colour of instances (GREEN, GRAY, ...)."""
+        return DATABASE_COLORS.get(self.last_status, STATUS_UNKNOWN)
+
+    @property
+    def label(self) -> str:
+        """E.g. "A01 (MaxDB)"; the vendor as the host agent reports it."""
+        vendor = {"ADA": "MaxDB", "HDB": "HANA", "SYB": "ASE", "ORA": "Oracle"}.get(
+            (self.vendor or "").upper(), self.vendor or self.type
+        )
+        return f"{self.name} ({vendor})" if vendor else self.name
 
 
 class Activity(Base):

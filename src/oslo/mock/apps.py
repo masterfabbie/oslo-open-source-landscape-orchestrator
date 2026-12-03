@@ -320,7 +320,7 @@ def create_hostagent_app(landscape: MockLandscape, host_name: str) -> FastAPI:
             values["Database/InstanceName"] = f"{instance.kind}{instance.nr:02d}"
         values |= {
             "Database/Host": host.name,
-            "Database/Vendor": db.type.upper(),
+            "Database/Vendor": db.vendor or db.type.upper(),
             "Database/Release": "2.00.000.00",
         }
         return _properties(values)

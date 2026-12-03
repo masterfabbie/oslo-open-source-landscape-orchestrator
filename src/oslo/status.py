@@ -13,7 +13,7 @@ from sqlalchemy.orm import selectinload
 from .clients import SoapError
 from .connections import ClientFactory
 from .crypto import SecretError
-from .discovery import instance_status
+from .discovery import components_json, instance_status
 from .models import STATUS_UNKNOWN, Database, Host, Instance
 
 
@@ -46,6 +46,7 @@ async def refresh_databases(
             database = known.get((found.name, found.type))
             if database is not None:
                 database.last_status = found.status.name
+                database.components = components_json(found)
                 database.status_checked_at = now
     return warnings
 
@@ -85,5 +86,10 @@ async def refresh_system(
         if warning:
             warnings.append(warning)
     hosts = {instance.host.id: instance.host for instance in instances}
+    # Databases of the system may run on hosts without an instance of it.
+    for database in await session.scalars(
+        select(Database).where(Database.system_id == system_id).options(selectinload(Database.host))
+    ):
+        hosts.setdefault(database.host.id, database.host)
     warnings += await refresh_databases(session, hosts.values(), clients)
     return warnings

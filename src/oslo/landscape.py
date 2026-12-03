@@ -6,6 +6,7 @@ is reloaded when the event stream (``events.py``) reports a change.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -20,7 +21,7 @@ from .clients import SoapError
 from .connections import ClientFactory
 from .crypto import SecretError
 from .discovery import instance_status
-from .models import STATUS_UNKNOWN, Activity, Host, Instance, Pool, System, User
+from .models import STATUS_UNKNOWN, Activity, Database, Host, Instance, Pool, System, User
 from .operations import ACTIVE_STATUSES
 from .roles import instance_type_key
 from .systems import depends_on_sids
@@ -28,12 +29,13 @@ from .users import has_role
 
 
 def system_status(system: System) -> str:
-    """Overall status of a system from the stored status of its instances.
+    """Overall status of a system from the stored status of its instances and databases.
 
     Diagnostics agents are left out, as in system operations.
     """
     instances = [i for i in system.instances if not i.is_agent] or system.instances
     statuses = {instance.last_status for instance in instances}
+    statuses |= {database.color for database in system.databases}
     if not statuses:
         return STATUS_UNKNOWN
     if statuses == {"GREEN"}:
@@ -61,6 +63,7 @@ async def all_systems(session: AsyncSession) -> list[System]:
             .options(
                 selectinload(System.instances).selectinload(Instance.host),
                 selectinload(System.instances).selectinload(Instance.sid),
+                selectinload(System.databases).selectinload(Database.host),
                 selectinload(System.depends_on),
                 selectinload(System.pool),
             )
@@ -100,6 +103,29 @@ def _activity(activity: Activity | None) -> dict[str, Any] | None:
     if activity is None:
         return None
     return {"id": activity.id, "kind": activity.kind, "status": activity.status}
+
+
+def database_row(database: Database) -> dict[str, Any]:
+    """A database of a system for the landscape (shown, not operated)."""
+    try:
+        components = json.loads(database.components or "[]")
+    except ValueError:
+        components = []
+    return {
+        "id": database.id,
+        "label": database.label,
+        "name": database.name,
+        "type": database.type,
+        "vendor": database.vendor,
+        "release": database.release,
+        "instance_name": database.instance_name,
+        "host": {"id": database.host.id, "name": database.host.name},
+        # Colour like instances; db_status is the status of the host agent.
+        "status": database.color,
+        "db_status": database.last_status,
+        "status_checked_at": database.status_checked_at,
+        "components": components,
+    }
 
 
 def operation_row(operation: OperationDef) -> dict[str, Any]:
@@ -196,6 +222,7 @@ async def landscape_snapshot(session: AsyncSession, catalog: Catalog, user: User
                     }
                     for i in instances
                 ],
+                "databases": [database_row(d) for d in system.databases],
             }
         )
     host_rows = [
@@ -327,6 +354,9 @@ async def overview_snapshot(session: AsyncSession, catalog: Catalog, user: User)
                 "instances": [
                     {"id": i.id, "label": i.label, "status": i.last_status, "agent": i.is_agent}
                     for i in sorted(s.instances, key=lambda i: (i.is_agent, i.priority, i.label))
+                ],
+                "databases": [
+                    {"id": d.id, "label": d.label, "status": d.color} for d in s.databases
                 ],
             }
             for s in systems

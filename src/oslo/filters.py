@@ -10,7 +10,7 @@ from .models import STATUS_UNKNOWN
 
 STATUS_VALUES = ("GREEN", "YELLOW", "RED", "GRAY", STATUS_UNKNOWN)
 REACH_VALUES = ("GREEN", "RED", STATUS_UNKNOWN)
-TYPE_VALUES = ("hana", "scs", "ers", "abap", "java", "dual", "agent")
+TYPE_VALUES = ("hana", "scs", "ers", "abap", "java", "dual", "contentserver", "agent")
 
 # Names of the filter values in the address of the landscape page; the language switch
 # keeps them.

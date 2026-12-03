@@ -92,6 +92,19 @@ class DatabaseOut(BaseModel):
     release: str | None
     last_status: str
     status_checked_at: datetime | None
+    # Like instances: the system it belongs to (None: unassigned).
+    system_id: int | None = None
+    label: str = ""
+
+
+class DatabaseListOut(DatabaseOut):
+    host_name: str = ""
+    # For an unassigned database: the one system with instances of a SID of its name.
+    suggested_system_id: int | None = None
+
+
+class DatabaseIds(BaseModel):
+    database_ids: list[int] = Field(min_length=1, max_length=200)
 
 
 class HostOut(BaseModel):
@@ -186,6 +199,7 @@ class SystemOut(BaseModel):
     depends_on_ids: list[int]
     required_by_ids: list[int]
     instances: list[InstanceOut]
+    databases: list[DatabaseOut] = []
 
 
 class DiscoveryOut(BaseModel):

@@ -25,6 +25,7 @@ from .models import (
     ConfigChange,
     CustomOperation,
     CustomOperationParameter,
+    Database,
     Host,
     HostTag,
     Instance,
@@ -238,6 +239,9 @@ def _collect(session: Session) -> _Collector:
         if kind is Instance:
             _instance(session, collector, obj, action)
             continue
+        if kind is Database:
+            _database(session, collector, obj, action)
+            continue
         if kind in CHILDREN:
             _child(session, collector, obj, action)
             continue
@@ -357,6 +361,24 @@ def _instance(session: Session, collector: _Collector, instance: Instance, actio
             continue
         row = collector.row("system", system, system.id, system.name, UPDATED)
         collector.change(row, "instances", text if removed else None, None if removed else text)
+
+
+def _database(session: Session, collector: _Collector, database: Database, action: str) -> None:
+    """Assigning a database to a system, or taking it out, changes the systems."""
+    if action != UPDATED:
+        return
+    differs, old, new = _old_and_new(database, "system_id")
+    if not differs:
+        return
+    with session.no_autoflush:
+        host = session.get(Host, database.host_id)
+    text = f"{database.name} {database.type} ({host.name if host else '?'})"
+    for system_id, removed in ((old, True), (new, False)):
+        system = _parent(session, System, system_id)  # type: ignore[arg-type]
+        if system is None or system in session.deleted:
+            continue
+        row = collector.row("system", system, system.id, system.name, UPDATED)
+        collector.change(row, "databases", text if removed else None, None if removed else text)
 
 
 def _entry(row: dict, username: str | None, now: datetime) -> ConfigChange:

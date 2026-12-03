@@ -62,6 +62,9 @@ async def configure(api) -> None:
     await api.put("/api/hosts/1/stage", json={"stage": "quality"})
     await api.put("/api/systems/1/tags", json={"tags": ["dev", "sla=1"]})
     await api.patch("/api/systems/3", json={"name": "C", "stage": "production"})
+    tenant = next(d for d in (await api.get("/api/databases")).json() if d["name"] == "HDV@HDV")
+    assigned = await api.post("/api/systems/3/databases", json={"database_ids": [tenant["id"]]})
+    assert assigned.status_code == 200, assigned.text
     custom = OSLO_TEST | {"category": "Automation/Test"}
     assert (await api.post("/api/custom-operations", json=custom)).status_code == 201
     template = {
@@ -179,6 +182,7 @@ async def test_import_into_another_oslo(api, tmp_path, transport, clock):
         assert operations["stop_and_test"]["category"] == "Automation"
         systems = {s["name"]: s for s in (await admin.get("/api/systems")).json()}
         assert systems["C"]["stage"] == "production"
+        assert [d["name"] for d in systems["C"]["databases"]] == ["HDV@HDV"]
         assert systems["A"]["tags"] == ["dev", "sla=1"]
         assert systems["A"]["depends_on_ids"] == [systems["C"]["id"]]
         # Discovered with the imported credentials, the hosts are reachable.

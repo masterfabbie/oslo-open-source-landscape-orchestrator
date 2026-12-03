@@ -5,6 +5,7 @@ New instances are not assigned to a system; the user groups them into systems.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -200,6 +201,21 @@ async def discover_host(
     return result
 
 
+def components_json(found: AgentDatabase) -> str:
+    """The components of a database as stored in Database.components."""
+    return json.dumps(
+        [
+            {
+                "name": c.name,
+                "description": c.description,
+                "status": c.status.name,
+                "text": c.status_description,
+            }
+            for c in found.components
+        ]
+    )
+
+
 async def _store_databases(
     session: AsyncSession,
     host: Host,
@@ -223,6 +239,7 @@ async def _store_databases(
         database.instance_name = found.properties.get("Database/InstanceName")
         database.vendor = found.properties.get("Database/Vendor")
         database.release = found.properties.get("Database/Release")
+        database.components = components_json(found)
         database.last_status = found.status.name
         database.status_checked_at = now
     result.databases_missing = sorted(name for name, _ in known.keys() - seen)

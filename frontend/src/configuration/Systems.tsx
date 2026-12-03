@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
-import { type InstanceInfo, type PoolInfo, STAGES, type SidInfo, type SystemInfo } from "./types";
+import { type DatabaseInfo, type InstanceInfo, type PoolInfo, STAGES, type SidInfo, type SystemInfo } from "./types";
 
 const LIST = "/configuration/systems";
 
@@ -175,6 +175,10 @@ export function UnassignedPage() {
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const systemName = new Map((systems.data ?? []).map((s) => [s.id, s.name]));
   const rows = (instances.data ?? []).filter((i) => i.system_id === null);
+  const databases = useQuery({
+    queryKey: ["databases", "unassigned"],
+    queryFn: () => api<DatabaseInfo[]>("/databases?unassigned=true"),
+  });
   const assign = (systemId: number, ids: number[]) =>
     action.run(async () => {
       await api(`/systems/${systemId}/instances`, { method: "POST", body: { instance_ids: ids } });
@@ -184,7 +188,7 @@ export function UnassignedPage() {
 
   return (
     <div className="oslo-page">
-      <SystemTabs current="unassigned" unassigned={rows.length} />
+      <SystemTabs current="unassigned" unassigned={rows.length + (databases.data?.length ?? 0)} />
       <Messages error={action.error} notice={action.notice} />
       {instances.isPending ? (
         <p className="oslo-muted">{t("ui.loading")}</p>
@@ -266,7 +270,88 @@ export function UnassignedPage() {
           </div>
         </>
       )}
+      <UnassignedDatabases databases={databases.data ?? []} systems={systems.data ?? []} />
     </div>
+  );
+}
+
+/** Databases that are no instances and belong to no system, with the suggested system. */
+function UnassignedDatabases({ databases, systems }: { databases: DatabaseInfo[]; systems: SystemInfo[] }) {
+  const { t } = useApp();
+  const queries = useQueryClient();
+  const action = useAction();
+  const [targets, setTargets] = useState<Record<number, number | "">>({});
+  const systemName = new Map(systems.map((s) => [s.id, s.name]));
+  const assign = (systemId: number, id: number) =>
+    action.run(async () => {
+      await api(`/systems/${systemId}/databases`, { method: "POST", body: { database_ids: [id] } });
+      await queries.invalidateQueries();
+    }, t("notice.instances_assigned"));
+  return (
+    <Section title={t("db.unassigned")} hint={t("db.unassigned_hint")}>
+      <Messages error={action.error} notice={action.notice} />
+      {!databases.length ? (
+        <p className="oslo-muted">{t("db.none_unassigned")}</p>
+      ) : (
+        <div className="oslo-table-wrap">
+          <table className="oslo-table">
+            <thead>
+              <tr>
+                <th>{t("ui.database")}</th>
+                <th>{t("field.type")}</th>
+                <th>{t("field.host")}</th>
+                <th>{t("field.status")}</th>
+                <th>{t("unassigned.suggestion")}</th>
+                <th>{t("field.system")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {databases.map((d) => (
+                <tr key={d.id}>
+                  <td className="oslo-mono">{d.label ?? d.name}</td>
+                  <td className="oslo-mono">{[d.vendor, d.type].filter(Boolean).join(" ")}</td>
+                  <td>{d.host_name ?? ""}</td>
+                  <td>
+                    <span className="oslo-mono">{d.last_status}</span>
+                  </td>
+                  <td>
+                    {d.suggested_system_id && (
+                      <button type="button" className="link" disabled={action.busy} onClick={() => void assign(d.suggested_system_id as number, d.id)}>
+                        {t("unassigned.assign_to", { name: systemName.get(d.suggested_system_id) ?? "" })}
+                      </button>
+                    )}
+                  </td>
+                  <td>
+                    <span className="oslo-inline">
+                      <select
+                        aria-label={t("field.system")}
+                        value={targets[d.id] ?? ""}
+                        onChange={(e) => setTargets({ ...targets, [d.id]: e.target.value ? Number(e.target.value) : "" })}
+                      >
+                        <option value="">–</option>
+                        {systems.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="oslo-secondary"
+                        disabled={!targets[d.id] || action.busy}
+                        onClick={() => targets[d.id] && void assign(targets[d.id] as number, d.id)}
+                      >
+                        {t("db.assign")}
+                      </button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -542,6 +627,55 @@ export function SystemPage({ id }: { id: number }) {
         )}
         <p>
           <a href={`${LIST}/unassigned`}>{t("unassigned.title")}</a>
+        </p>
+      </Section>
+      <Section title={t("ui.databases")} hint={t("db.unassigned_hint")}>
+        {(system.databases ?? []).length ? (
+          <div className="oslo-table-wrap">
+            <table className="oslo-table">
+              <thead>
+                <tr>
+                  <th>{t("ui.database")}</th>
+                  <th>{t("field.type")}</th>
+                  <th>{t("field.host")}</th>
+                  <th>{t("field.status")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {(system.databases ?? []).map((d) => (
+                  <tr key={d.id}>
+                    <td className="oslo-mono">{d.label ?? d.name}</td>
+                    <td className="oslo-mono">{[d.vendor, d.type].filter(Boolean).join(" ")}</td>
+                    <td>{d.host_id !== undefined ? hostName.get(d.host_id) ?? "" : ""}</td>
+                    <td>
+                      <span className="oslo-mono">{d.last_status}</span>
+                    </td>
+                    <td className="oslo-row-actions">
+                      <button
+                        type="button"
+                        className="oslo-secondary"
+                        disabled={remove.busy}
+                        onClick={() =>
+                          void remove.run(async () => {
+                            await api(`/systems/${id}/databases/${d.id}`, { method: "DELETE" });
+                            await reload();
+                          })
+                        }
+                      >
+                        {t("db.remove")}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="oslo-muted">{t("db.none_in_system")}</p>
+        )}
+        <p>
+          <a href={`${LIST}/unassigned`}>{t("db.unassigned")}</a>
         </p>
       </Section>
       <Section title={t("credentials.per_sid")} hint={t("credentials.sid_hint")}>

@@ -35,6 +35,23 @@ export interface SystemRow {
   depends_on: string[];
   activity: ActivityRef | null;
   instances: InstanceRow[];
+  // Databases that are no instances (e.g. MaxDB of a content server); shown, not operated.
+  databases?: DatabaseRow[];
+}
+
+export interface DatabaseRow {
+  id: number;
+  label: string;
+  name: string;
+  type: string;
+  vendor: string | null;
+  release: string | null;
+  instance_name: string | null;
+  host: { id: number; name: string };
+  status: string; // colour like instances
+  db_status: string; // RUNNING, STOPPED, ... of the host agent
+  status_checked_at: string | null;
+  components: { name: string; description: string; status: string; text: string }[];
 }
 
 export interface HostRow {

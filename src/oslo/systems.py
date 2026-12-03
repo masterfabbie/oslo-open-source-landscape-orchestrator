@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .models import STAGES, Activity, Instance, Sid, System, activity_systems
+from .models import STAGES, Activity, Database, Instance, Sid, System, activity_systems
 from .operations import ACTIVE_STATUSES
 from .pools import assign_pool
 from .roles import Role
@@ -152,7 +152,7 @@ async def create_system(
     """Create a system from unassigned instances. The caller commits."""
     name = await _check_name(session, name)
     instances = await _unassigned(session, instance_ids)
-    system = System(name=name, description=(description or "").strip() or None)
+    system = System(name=name, description=(description or "").strip() or None, databases=[])
     session.add(system)
     await session.flush()
     for instance in instances:
@@ -206,13 +206,19 @@ async def update_system(
 
 
 async def delete_system(session: AsyncSession, system_id: int) -> None:
-    """Delete a system; its instances become unassigned. The caller commits."""
-    system = await session.get(System, system_id, options=[selectinload(System.instances)])
+    """Delete a system; its instances and databases become unassigned. The caller commits."""
+    system = await session.get(
+        System,
+        system_id,
+        options=[selectinload(System.instances), selectinload(System.databases)],
+    )
     if system is None:
         raise SystemChangeError("unknown_system", "System not found")
     await _ensure_idle(session, system_id)
     for instance in system.instances:
         instance.system_id = None
+    for database in system.databases:
+        database.system_id = None
     await session.delete(system)
     await session.flush()
 
@@ -226,3 +232,63 @@ async def sids_of_system(session: AsyncSession, system_id: int) -> list[Sid]:
         .order_by(Sid.name)
     )
     return list(rows)
+
+
+# --- databases -------------------------------------------------------------------------------
+# Databases that are not instances (e.g. the MaxDB of a content server) belong to a system like
+# instances: assigned by hand, with a suggestion, never automatically. They are shown with the
+# system and count for its status; OSLO does not start or stop them (yet).
+
+
+async def database_suggestions(session: AsyncSession) -> dict[int, System]:
+    """Unassigned database id -> the one system with instances of a SID named like the
+    database (e.g. database A01 and an instance A01/82). Nothing is assigned automatically."""
+    rows = await session.execute(
+        select(Sid.name, Instance.system_id)
+        .join(Instance, Instance.sid_id == Sid.id)
+        .where(Instance.system_id.is_not(None))
+        .distinct()
+    )
+    systems_by_sid: dict[str, set[int]] = {}
+    for sid_name, system_id in rows:
+        systems_by_sid.setdefault(sid_name.upper(), set()).add(system_id)
+    result: dict[int, System] = {}
+    for database in await session.scalars(select(Database).where(Database.system_id.is_(None))):
+        candidates = systems_by_sid.get(database.name.upper(), set())
+        if len(candidates) == 1:
+            system = await session.get(System, next(iter(candidates)))
+            if system is not None:
+                result[database.id] = system
+    return result
+
+
+async def assign_databases(
+    session: AsyncSession, system_id: int, database_ids: Iterable[int]
+) -> None:
+    """Add unassigned databases to a system. The caller commits."""
+    if await session.get(System, system_id) is None:
+        raise SystemChangeError("unknown_system", "System not found")
+    ids = set(database_ids)
+    if not ids:
+        raise SystemChangeError("no_databases", "Select at least one database")
+    databases = list(await session.scalars(select(Database).where(Database.id.in_(ids))))
+    if unknown := ids - {database.id for database in databases}:
+        raise SystemChangeError("unknown_database", f"Unknown databases: {sorted(unknown)}")
+    if assigned := [d.name for d in databases if d.system_id is not None]:
+        raise SystemChangeError(
+            "assigned", "Already assigned to a system: " + ", ".join(sorted(assigned))
+        )
+    await _ensure_idle(session, system_id)
+    for database in databases:
+        database.system_id = system_id
+    await session.flush()
+
+
+async def unassign_database(session: AsyncSession, system_id: int, database_id: int) -> None:
+    """Take a database out of its system. The caller commits."""
+    database = await session.get(Database, database_id)
+    if database is None or database.system_id != system_id:
+        raise SystemChangeError("unknown_database", "The database is not part of this system")
+    await _ensure_idle(session, system_id)
+    database.system_id = None
+    await session.flush()

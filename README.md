@@ -142,8 +142,9 @@ Bestätigt mit einem echten Host, auf dem ein ABAP-System und eine HANA-Datenban
     kurzes Skript endet richtig.
   - `GetSystemInstanceList` einer ABAP-Instanz enthält die HANA-Instanz mit eigener SID nicht
     (bisher nur angenommen).
-  - Datenbanken: HANA erscheint mit passenden Einträgen. MaxDB-Datenbanken von Content Servern
-    erscheinen nicht; ob `ListDatabases` des Host Agents sie meldet, ist noch offen.
+  - Datenbanken: HANA erscheint mit passenden Einträgen. Die MaxDB eines Content Servers meldet
+    `ListDatabases` (Vendor `ADA`, Typ `sap`); OSLO zeigte sie nur auf der Seite des Hosts.
+    Seitdem lässt sie sich einem System zuordnen.
   - CPU und Arbeitsspeicher stimmen. `ITSAMOperatingSystem` nennt nur den Kernel
     („Linux 6.4.0-…“); den Namen der Distribution liefert seitdem `oslo_version` aus
     `/etc/os-release`.
@@ -385,7 +386,7 @@ eigenen Seite, danach geht es zur Seite des neuen Eintrags (bei Pools zur Liste)
 | Übersicht | Kennzahlen, Statusmatrix Produkte × Stufen und „Braucht Aufmerksamkeit“ (siehe unten) |
 | Landscape | Tabelle der Systeme mit aufklappbaren Instanzen und Tabelle der Hosts, Mehrfachauswahl mit Leiste für Operationen, Filter, Detailleiste rechts für System, Instanz (mit den Prozessen) und Host (Systeminformationen, Instanzen), Befehlspalette (siehe unten). Instanzen ohne System erscheinen hier nicht |
 | Activities | Tab „Aktivitäten“ (nur oberste Ebene) mit Filtern (Status, Suche) und Live-Ansicht je Aktivität; Tab „Schritte“ mit allen Aktivitäten, die selbst arbeiten: Zeit, Operation, ID (`O…`), Ziel, Dauer, Aktivität (`A…`). Eine Einzeloperation ist ein Schritt, eine Massenoperation oder Vorlage hat einen je Ziel und Schritt. Nummern: Datenbank-ID + 100000 (`A100002`, `O100002`); Tab „Konfiguration“ mit dem Konfigurationsprotokoll (wer hat wann was angelegt, geändert, gelöscht) mit Filtern nach Objekt, Benutzer und Zeitraum. Die Seiten von Host, System, Pool, eigener Operation, Einplanung und Benutzer zeigen ihre letzten 10 Änderungen |
-| Configuration | „Hosts“ (`/configuration/hosts`): anlegen, Verbindung ändern, Discovery, Zugangsdaten, Tags, Instanzen, Datenbanken, löschen. „Systeme“: Reiter „Übersicht“ mit den Systemen, aufklappbar mit ihren Instanzen, und Reiter „Nicht zugeordnete Instanzen“ zum Zuordnen; „System anlegen“ wählt die Instanzen aus allen nicht zugeordneten und schlägt den Namen vor; Seite eines Systems mit Name, Stufe, Beschreibung, Pool, Tags, Abhängigkeiten, Instanzen, Zugangsdaten je SID, Löschen. „Pools“: anlegen und löschen |
+| Configuration | „Hosts“ (`/configuration/hosts`): anlegen, Verbindung ändern, Discovery, Zugangsdaten, Tags, Instanzen, Datenbanken, löschen. „Systeme“: Reiter „Übersicht“ mit den Systemen, aufklappbar mit ihren Instanzen, und Reiter „Nicht zugeordnet“ zum Zuordnen von Instanzen und Datenbanken; „System anlegen“ wählt die Instanzen aus allen nicht zugeordneten und schlägt den Namen vor; Seite eines Systems mit Name, Stufe, Beschreibung, Pool, Tags, Abhängigkeiten, Instanzen, Datenbanken, Zugangsdaten je SID, Löschen. „Pools“: anlegen und löschen |
 | Operations | „Eigene Operationen“ (`/operations/custom`) und „Operationsvorlagen“ (`/operations/templates`) nur für Admins; „Einplanungen“ (`/operations/schedules`) ab Operator, siehe unten. Operatoren und Konfiguratoren sehen in diesem Bereich nur die Einplanungen |
 | Administration | „Allgemein“: Version und Einstellungen; „Benutzer“: anlegen, bearbeiten, Passwort zurücksetzen; „Braucht Aufmerksamkeit“: die Regeln der Übersicht; „Zertifikate“: vertrauenswürdige Zertifikate für HTTPS zu den Hosts; „Import/Export“: Konfiguration als JSON-Datei (siehe unten) |
 
@@ -866,7 +867,7 @@ ein ABAP-System mit der HANA-Instanz seiner Datenbank. Die Instanzen dürfen ver
 haben. Die Discovery legt keine Systeme an; neue Instanzen sind zunächst nicht zugeordnet.
 
 1. Configuration → Hosts: Host anlegen und Discovery starten.
-2. Configuration → Systeme: Im Reiter „Nicht zugeordnete Instanzen“ die Instanzen anhaken
+2. Configuration → Systeme: Im Reiter „Nicht zugeordnet“ die Instanzen anhaken
    und **System anlegen** wählen (oder oben rechts **System anlegen** und dort die Instanzen
    anhaken). Die folgende Seite schlägt als Namen die SID der Anwendungsinstanzen vor (sonst
    die erste SID); Name, Beschreibung und Pool lassen sich dort festlegen.
@@ -890,8 +891,23 @@ Dienste und Anwendungsserver mit gleicher Nummer, nennt die Bezeichnung zusätzl
 Hostnamen der Instanz, z. B. `DEV/00 (sapapp2)`. Abhängigkeiten **zwischen** Systemen pflegt man weiterhin auf der Seite eines
 Systems.
 
+**Datenbanken, die keine Instanz sind** (z. B. die MaxDB eines Content Servers, die der Host
+Agent nur unter `ListDatabases` meldet), gehören wie Instanzen zu höchstens einem System. Der
+Reiter „Nicht zugeordnet“ listet sie unter „Nicht zugeordnete Datenbanken“ und schlägt das
+System vor, das als einziges Instanzen einer SID mit dem Namen der Datenbank enthält (Datenbank
+`A01` → System mit `A01/82`); zugeordnet wird erst per Klick. Die Seite eines Systems zeigt
+seine Datenbanken und entfernt sie wieder. In der Landschaft erscheinen sie als eigene Zeile
+nach den Instanzen („Datenbank“, nicht auswählbar), die Detailleiste zeigt Typ, Release,
+Status und die Komponenten aus `ListDatabases`. Ihr Status zählt für das System wie der einer
+Instanz (läuft → grün, gestoppt → grau, Warnung oder im Übergang → gelb, Fehler → rot); er
+kommt aus der Discovery und aus „Status aktualisieren“. Starten und stoppen kann OSLO diese
+Datenbanken noch nicht; ein Systemstart lässt sie aus.
+
+**Content Server** (Feature `CONTENTSERVER`) haben einen eigenen Instanztyp („Content Server“,
+auch im Filter „Instanztyp“); für die Reihenfolge zählen sie als Anwendungsserver.
+
 Wird eine Instanz aus einem System entfernt oder ein System gelöscht, bleiben die Instanzen
-im Inventar und sind wieder nicht zugeordnet. Solange für ein System eine Aktivität läuft,
+im Inventar und sind wieder nicht zugeordnet, ebenso seine Datenbanken. Solange für ein System eine Aktivität läuft,
 lässt es sich nicht ändern.
 
 - **Sprache:** Deutsch und Englisch, umschaltbar oben rechts. Ohne Auswahl gilt die Sprache
@@ -971,6 +987,9 @@ keine Inventardaten.
 | PUT | `/api/systems/{id}/pool` | System einem Pool zuordnen (`{"pool_id": id}`, `null` entfernt) |
 | PUT | `/api/hosts/{id}/pool` | Host einem Pool zuordnen (`{"pool_id": id}`, `null` entfernt) |
 | PUT | `/api/hosts/{id}/stage` | Stufe eines Hosts (`{"stage": "quality"}`, `null` entfernt); auch während einer Aktivität |
+| GET | `/api/databases` | Datenbanken aller Hosts mit `system_id`; `?unassigned=true` nur nicht zugeordnete, mit `suggested_system_id` |
+| POST | `/api/systems/{id}/databases` | nicht zugeordnete Datenbanken zuordnen (`{"database_ids": [ids]}`) |
+| DELETE | `/api/systems/{id}/databases/{database_id}` | Datenbank aus dem System entfernen |
 | GET | `/api/pools` | Pools mit ihren Systemen und Hosts (`system_ids`, `host_ids`) |
 | POST | `/api/pools` | Pool anlegen (`{"name": "...", "description": "..."}`) |
 | GET | `/api/pools/{id}` | ein Pool mit seinen Systemen |

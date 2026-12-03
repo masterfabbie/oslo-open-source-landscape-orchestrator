@@ -26,7 +26,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tab.pools": ("Pools", "Pools"),
     "tab.overview": ("Overview", "Übersicht"),
     "tab.custom_operations": ("Custom operations", "Eigene Operationen"),
-    "tab.unassigned": ("Unassigned instances", "Nicht zugeordnete Instanzen"),
+    "tab.unassigned": ("Unassigned", "Nicht zugeordnet"),
     "section.navigation": ("Sections", "Bereiche"),
     "action.configure": ("Configure", "Konfigurieren"),
     "action.view": ("Show in landscape", "In der Landschaft anzeigen"),
@@ -296,6 +296,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "cfg.field.pool": ("Pool", "Pool"),
     "cfg.field.systems": ("Systems", "Systeme"),
     "cfg.field.hosts": ("Hosts", "Hosts"),
+    "cfg.field.databases": ("Databases", "Datenbanken"),
     "cfg.field.key": ("Key", "Schlüssel"),
     "cfg.field.agent_operation": ("Host agent operation", "Operation am Host Agent"),
     "cfg.field.target": ("Target", "Ziel"),
@@ -749,8 +750,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "transfer.part.sids": ("Credentials per SID", "Zugangsdaten je SID"),
     "transfer.part.pools": ("Pools", "Pools"),
     "transfer.part.systems": (
-        "Systems (stage, pool, tags, dependencies, instances)",
-        "Systeme (Stufe, Pool, Tags, Abhängigkeiten, Instanzen)",
+        "Systems (stage, pool, tags, dependencies, instances, databases)",
+        "Systeme (Stufe, Pool, Tags, Abhängigkeiten, Instanzen, Datenbanken)",
     ),
     "transfer.part.custom_operations": ("Custom operations", "Eigene Operationen"),
     "transfer.part.templates": ("Operation templates", "Operationsvorlagen"),
@@ -1046,6 +1047,29 @@ TEXTS: dict[str, tuple[str, str]] = {
     "itype.abap": ("ABAP application server", "ABAP-Anwendungsserver"),
     "itype.java": ("Java application server", "Java-Anwendungsserver"),
     "itype.dual": ("ABAP+Java application server", "ABAP+Java-Anwendungsserver"),
+    "itype.contentserver": ("Content server", "Content Server"),
+    "ui.database": ("Database", "Datenbank"),
+    "ui.databases": ("Databases", "Datenbanken"),
+    "field.checked_at": ("Checked", "Geprüft"),
+    "db.no_operations": (
+        "OSLO shows the status of this database; it does not start or stop it yet.",
+        "OSLO zeigt den Status dieser Datenbank; starten und stoppen kann es sie noch nicht.",
+    ),
+    "db.components": ("Components", "Komponenten"),
+    "db.no_components": ("No components reported.", "Keine Komponenten gemeldet."),
+    "db.unassigned": ("Unassigned databases", "Nicht zugeordnete Datenbanken"),
+    "db.unassigned_hint": (
+        "Databases that are no instances, e.g. the MaxDB of a content server. Assigned to a "
+        "system, they are shown with it and count for its status.",
+        "Datenbanken, die keine Instanzen sind, z. B. die MaxDB eines Content Servers. Einem "
+        "System zugeordnet, erscheinen sie dort und zählen für seinen Status.",
+    ),
+    "db.none_unassigned": ("No unassigned databases.", "Keine nicht zugeordneten Datenbanken."),
+    "db.assign": ("Assign", "Zuordnen"),
+    "db.none_in_system": (
+        "No databases besides the instances.", "Keine Datenbanken außer den Instanzen."
+    ),
+    "db.remove": ("Remove from system", "Aus System entfernen"),
     "notice.host_created": ("Host created.", "Host angelegt."),
     "notice.hosts_created": ("{count} hosts created.", "{count} Hosts angelegt."),
     "hosts.names_hint": (
