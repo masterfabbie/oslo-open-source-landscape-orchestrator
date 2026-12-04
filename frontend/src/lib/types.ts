@@ -23,6 +23,8 @@ export interface InstanceRow {
   start_priority: string | null;
   version: string | null;
   depends_on: string[];
+  // HANA: SYSTEMDB and tenants of the instance.
+  databases?: DatabaseRow[];
 }
 
 export interface SystemRow {
@@ -48,6 +50,7 @@ export interface DatabaseRow {
   release: string | null;
   instance_name: string | null;
   host: { id: number; name: string };
+  instance_id?: number | null;
   status: string; // colour like instances
   db_status: string; // RUNNING, STOPPED, ... of the host agent
   status_checked_at: string | null;

@@ -377,6 +377,10 @@ class Instance(Base):
     last_status: Mapped[str] = mapped_column(String(16), default=STATUS_UNKNOWN)
     status_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
+    # Databases of the instance (HANA: SYSTEMDB and tenants), shown below it.
+    databases: Mapped[list[Database]] = relationship(
+        back_populates="instance", order_by="Database.name", lazy="selectin"
+    )
     host: Mapped[Host] = relationship(back_populates="instances")
     sid: Mapped[Sid] = relationship(back_populates="instances")
     system: Mapped[System | None] = relationship(back_populates="instances")
@@ -451,9 +455,15 @@ class Database(Base):
     )
     # Components from ListDatabases as JSON: [{"name", "description", "status", "text"}].
     components: Mapped[str | None] = mapped_column(Text)
+    # Part of an instance, e.g. SYSTEMDB@HDV and tenants of a HANA instance; set by the
+    # discovery (discovery.owning_instance). Such databases are not assigned to systems.
+    instance_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instances.id", ondelete="SET NULL"), index=True
+    )
 
     host: Mapped[Host] = relationship(back_populates="databases")
     system: Mapped[System | None] = relationship(back_populates="databases")
+    instance: Mapped[Instance | None] = relationship(back_populates="databases")
 
     @property
     def color(self) -> str:

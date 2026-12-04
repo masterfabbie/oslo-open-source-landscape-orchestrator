@@ -19,6 +19,7 @@ from .clients.hostagent import Database as AgentDatabase
 from .clients.sapcontrol import OSProcess, StateColor, SystemInstance
 from .connections import ClientFactory
 from .models import STATUS_UNKNOWN, Database, Host, HostAgentInfo, Instance, Sid
+from .roles import instance_type_key
 
 
 class DiscoveryError(Exception):
@@ -170,6 +171,7 @@ async def discover_host(
     sids = {sid.name: sid for sid in await session.scalars(select(Sid))}
 
     seen: set[tuple[str, str]] = set()
+    on_host: list[tuple[Instance, str]] = [(i, sid) for (sid, _), i in known_instances.items()]
     for found in agent_instances:
         key = (found.sid, found.system_number)
         label = f"{found.sid}/{found.system_number}"
@@ -182,6 +184,7 @@ async def discover_host(
         if instance is None:
             instance = Instance(host=host, sid=sid, number=found.system_number)
             session.add(instance)
+            on_host.append((instance, found.sid))
             result.instances_added.append(label)
         else:
             result.instances_updated.append(label)
@@ -195,7 +198,7 @@ async def discover_host(
         f"{sid}/{number}" for sid, number in sorted(known_instances.keys() - seen)
     ]
 
-    await _store_databases(session, host, agent_databases, now, result)
+    await _store_databases(session, host, agent_databases, now, result, on_host)
     await session.flush()
     await session.refresh(host, ["agent_info"])
     return result
@@ -216,12 +219,34 @@ def components_json(found: AgentDatabase) -> str:
     )
 
 
+def owning_instance(
+    found: AgentDatabase, instances: list[tuple[Instance, str]]
+) -> Instance | None:
+    """The HANA instance on the same host a database belongs to, if exactly one fits.
+
+    Assumption (seen: names like "SYSTEMDB@HDV" and "HDV@HDV" for a HANA instance HDV/02 with its
+    own SID): the SID after "@" is the SID of the instance; Database/InstanceName, if given,
+    ends with its instance number (e.g. "HDB02"). Other databases (MaxDB of a content server)
+    stay unassigned and are assigned to systems by hand.
+    """
+    sid = found.name.rpartition("@")[2].upper() if "@" in found.name else ""
+    instance_name = found.properties.get("Database/InstanceName") or ""
+    hana = [
+        (i, s) for i, s in instances if instance_type_key(i.features) == "itype.hana"
+    ]
+    fitting = [i for i, s in hana if sid and s.upper() == sid]
+    if not fitting and instance_name:
+        fitting = [i for i, _ in hana if instance_name.endswith(i.number)]
+    return fitting[0] if len(fitting) == 1 else None
+
+
 async def _store_databases(
     session: AsyncSession,
     host: Host,
     agent_databases: list[AgentDatabase],
     now: datetime,
     result: DiscoveryResult,
+    instances: list[tuple[Instance, str]] | None = None,
 ) -> None:
     rows = await session.scalars(select(Database).where(Database.host_id == host.id))
     known = {(database.name, database.type): database for database in rows}
@@ -240,6 +265,14 @@ async def _store_databases(
         database.vendor = found.properties.get("Database/Vendor")
         database.release = found.properties.get("Database/Release")
         database.components = components_json(found)
+        owner = owning_instance(found, instances or [])
+        if owner is not None:
+            # Part of the instance (HANA SYSTEMDB and tenants): shown with it, not assigned
+            # to a system on its own.
+            database.instance = owner
+            database.system_id = None
+        else:
+            database.instance = None
         database.last_status = found.status.name
         database.status_checked_at = now
     result.databases_missing = sorted(name for name, _ in known.keys() - seen)

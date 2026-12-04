@@ -609,7 +609,8 @@ def create_app(
         """Databases of all hosts (ListDatabases), with a suggested system if unassigned."""
         query = select(Database).options(selectinload(Database.host)).order_by(Database.name)
         if unassigned:
-            query = query.where(Database.system_id.is_(None))
+            # Databases of an instance (HANA tenants) belong to it, not to a system of their own.
+            query = query.where(Database.system_id.is_(None), Database.instance_id.is_(None))
         proposed = await database_suggestions(session)
         result = []
         for database in await session.scalars(query):
@@ -668,6 +669,7 @@ def create_app(
                     body.instance_ids,
                     pool_id=body.pool_id,
                     description=body.description,
+                    database_ids=body.database_ids,
                 )
             )
 

@@ -259,12 +259,17 @@ export function Landscape() {
           onRun={execute}
           bundleReady={bundleReady}
           onOpenSystem={(id) => setDetail({ kind: "SYSTEM", id })}
+          onOpenDatabase={(id) => setDetail({ kind: "DATABASE", id })}
         />
       )}
       {detail?.kind === "DATABASE" && (
         <DatabaseDrawer
-          database={data.systems.flatMap((s) => s.databases ?? []).find((d) => d.id === detail.id)}
-          system={data.systems.find((s) => (s.databases ?? []).some((d) => d.id === detail.id))}
+          database={data.systems
+            .flatMap((s) => [...(s.databases ?? []), ...s.instances.flatMap((i) => i.databases ?? [])])
+            .find((d) => d.id === detail.id)}
+          system={data.systems.find((s) =>
+            [...(s.databases ?? []), ...s.instances.flatMap((i) => i.databases ?? [])].some((d) => d.id === detail.id),
+          )}
           onClose={() => setDetail(null)}
           onOpenSystem={(id) => setDetail({ kind: "SYSTEM", id })}
         />

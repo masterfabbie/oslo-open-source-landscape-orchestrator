@@ -12,6 +12,7 @@ import test_mass
 from conftest import make_user
 from oslo.api import create_app
 from oslo.crypto import generate_secret_key
+from oslo.mock.landscape import MockDatabase
 from oslo.settings import Settings
 from test_custom import OSLO_TEST
 from test_mass import client
@@ -54,7 +55,7 @@ async def second_oslo(tmp_path, transport, clock):
             yield other, admin
 
 
-async def configure(api) -> None:
+async def configure(api, landscape) -> None:
     """A pool, tags, a custom operation, a template with fixed targets and a schedule."""
     pool = (await api.post("/api/pools", json={"name": "ERP", "description": "Product"})).json()
     await api.put("/api/systems/1/pool", json={"pool_id": pool["id"]})
@@ -62,8 +63,11 @@ async def configure(api) -> None:
     await api.put("/api/hosts/1/stage", json={"stage": "quality"})
     await api.put("/api/systems/1/tags", json={"tags": ["dev", "sla=1"]})
     await api.patch("/api/systems/3", json={"name": "C", "stage": "production"})
-    tenant = next(d for d in (await api.get("/api/databases")).json() if d["name"] == "HDV@HDV")
-    assigned = await api.post("/api/systems/3/databases", json={"database_ids": [tenant["id"]]})
+    # A database that is no instance, like the MaxDB of a content server.
+    landscape.host("sapdb1").databases.append(MockDatabase("CS1", "sap", vendor="ADA"))
+    await api.post("/api/hosts/2/discover")
+    maxdb = next(d for d in (await api.get("/api/databases")).json() if d["name"] == "CS1")
+    assigned = await api.post("/api/systems/3/databases", json={"database_ids": [maxdb["id"]]})
     assert assigned.status_code == 200, assigned.text
     custom = OSLO_TEST | {"category": "Automation/Test"}
     assert (await api.post("/api/custom-operations", json=custom)).status_code == 201
@@ -113,8 +117,8 @@ def actions(report: dict, part: str) -> dict[str, str]:
     return {i["name"]: i["action"] for i in report["items"] if i["part"] == part}
 
 
-async def test_export_holds_names_and_encrypted_passwords(api):
-    await configure(api)
+async def test_export_holds_names_and_encrypted_passwords(api, landscape):
+    await configure(api, landscape)
     data = await export(api)
     assert data["format"] == "oslo-export" and data["version"] == 1
     hosts = {h["name"]: h for h in data["hosts"]}
@@ -143,8 +147,8 @@ async def test_export_holds_names_and_encrypted_passwords(api):
     assert bad.status_code == 422
 
 
-async def test_import_into_another_oslo(api, tmp_path, transport, clock):
-    await configure(api)
+async def test_import_into_another_oslo(api, tmp_path, transport, clock, landscape):
+    await configure(api, landscape)
     data = await export(api)
     async with second_oslo(tmp_path, transport, clock) as (other, admin):
         # A preview keeps nothing.
@@ -182,7 +186,7 @@ async def test_import_into_another_oslo(api, tmp_path, transport, clock):
         assert operations["stop_and_test"]["category"] == "Automation"
         systems = {s["name"]: s for s in (await admin.get("/api/systems")).json()}
         assert systems["C"]["stage"] == "production"
-        assert [d["name"] for d in systems["C"]["databases"]] == ["HDV@HDV"]
+        assert [d["name"] for d in systems["C"]["databases"]] == ["CS1"]
         assert systems["A"]["tags"] == ["dev", "sla=1"]
         assert systems["A"]["depends_on_ids"] == [systems["C"]["id"]]
         # Discovered with the imported credentials, the hosts are reachable.

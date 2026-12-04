@@ -42,6 +42,7 @@
 .oslo-selected td { background: var(--blue-bg) !important; }
 .oslo-current .oslo-system td:nth-child(2) { box-shadow: inset 3px 0 0 var(--accent); }
 .oslo-indent { padding-left: 46px !important; }
+.oslo-indent.oslo-indent-2 { padding-left: 72px !important; }
 .oslo-name-cell { display: inline-flex; align-items: center; gap: 4px; }
 .oslo-toggle { display: inline-flex; padding: 4px; background: none; border: 0; color: var(--muted); border-radius: 4px; cursor: pointer; }
 .oslo-toggle:disabled { opacity: 0.4; cursor: default; }

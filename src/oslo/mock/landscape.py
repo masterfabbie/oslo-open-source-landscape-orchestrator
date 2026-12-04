@@ -141,7 +141,7 @@ class MockInstance:
 class MockDatabase:
     name: str
     type: str
-    # Instance number whose state the database follows; None: its own state ("running").
+    # Instance number whose state the database follows while "running"; None: always running.
     instance_nr: int | None = None
     # As reported in Database/Vendor; None: the type in capitals. A real MaxDB of a content
     # server reports vendor ADA and type sap.
@@ -439,8 +439,11 @@ class MockLandscape:
                 delay += duration
 
     def database_status(self, host: MockHost, db: MockDatabase) -> Status:
+        # running=False: stopped on its own, e.g. a tenant while its HANA instance runs.
+        if not db.running:
+            return Status.STOPPED
         if db.instance_nr is None:
-            return Status.RUNNING if db.running else Status.STOPPED
+            return Status.RUNNING
         instance = host.instance(db.instance_nr)
         return instance.status(self.clock()) if instance else Status.STOPPED
 

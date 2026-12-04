@@ -171,6 +171,16 @@ Wichtige Entwurfsentscheidungen:
   aktualisieren“ fragt auch die Hosts der Datenbanken. Content Server (`CONTENTSERVER`) haben den
   Instanztyp `contentserver` (Rolle weiter Anwendungsserver). Der Mock kennt
   `MockDatabase.vendor` und `running`; `oslo-server --mock` gibt `sapapp1` eine MaxDB `DEV`.
+  **Datenbanken einer Instanz** (Wunsch des Eigentümers, 2026-12-04): `databases.instance_id`
+  (Migration 0018), gesetzt von der Discovery (`discovery.owning_instance`: HANA-Instanz
+  desselben Hosts, SID nach `@` bzw. `Database/InstanceName` endet mit der Nummer; Annahme).
+  Solche Datenbanken sind nicht „nicht zugeordnet“ und lassen sich nicht einzeln zuordnen;
+  `Instance.databases` (`selectin`), in der Landschaft zugeklappt unter der Instanz, Reiter
+  „Datenbanken“ in der Detailleiste der Instanz. Ein gestoppter Tenant zählt für den
+  Systemstatus (Entscheidung des Eigentümers). `MockDatabase.running=False` stoppt eine
+  Datenbank auch bei laufender Instanz. Suche und „Alle angezeigten auswählen“ unter
+  „Nicht zugeordnet“ und „System anlegen“ (`frontend/src/lib/search.ts`), dort auch nicht
+  zugeordnete Datenbanken (`SystemCreate.database_ids`).
 - **Bezeichnung einer Instanz** ist `SID/NR`; gibt es SID/NR auf mehreren Hosts, kommt der
   Instanz-Hostname dazu (`Instance.label`, Zählung per `column_property`).
 - **Version des Host Agents** kommt aus `ExecuteOperation` `versioninfo` (synchron,

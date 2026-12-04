@@ -81,3 +81,7 @@ details.oslo-agent-group > summary { cursor: pointer; font-weight: 600; margin: 
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Search with "select all shown" above the lists of unassigned instances and databases. */
+.oslo-searchbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+.oslo-searchbar input[type="search"] { flex: 1 1 260px; max-width: 420px; }

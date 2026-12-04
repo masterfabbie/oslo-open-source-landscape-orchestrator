@@ -148,8 +148,9 @@ async def create_system(
     *,
     pool_id: int | None = None,
     description: str | None = None,
+    database_ids: Iterable[int] = (),
 ) -> System:
-    """Create a system from unassigned instances. The caller commits."""
+    """Create a system from unassigned instances (and databases). The caller commits."""
     name = await _check_name(session, name)
     instances = await _unassigned(session, instance_ids)
     system = System(name=name, description=(description or "").strip() or None, databases=[])
@@ -159,6 +160,8 @@ async def create_system(
         instance.system_id = system.id
     if pool_id is not None:
         await assign_pool(session, system.id, pool_id)
+    if database_ids := list(database_ids):
+        await assign_databases(session, system.id, database_ids)
     await session.flush()
     return system
 
@@ -253,7 +256,10 @@ async def database_suggestions(session: AsyncSession) -> dict[int, System]:
     for sid_name, system_id in rows:
         systems_by_sid.setdefault(sid_name.upper(), set()).add(system_id)
     result: dict[int, System] = {}
-    for database in await session.scalars(select(Database).where(Database.system_id.is_(None))):
+    unassigned = select(Database).where(
+        Database.system_id.is_(None), Database.instance_id.is_(None)
+    )
+    for database in await session.scalars(unassigned):
         candidates = systems_by_sid.get(database.name.upper(), set())
         if len(candidates) == 1:
             system = await session.get(System, next(iter(candidates)))
@@ -274,6 +280,10 @@ async def assign_databases(
     databases = list(await session.scalars(select(Database).where(Database.id.in_(ids))))
     if unknown := ids - {database.id for database in databases}:
         raise SystemChangeError("unknown_database", f"Unknown databases: {sorted(unknown)}")
+    if owned := [d.name for d in databases if d.instance_id is not None]:
+        raise SystemChangeError(
+            "assigned", "Part of an instance, shown with it: " + ", ".join(sorted(owned))
+        )
     if assigned := [d.name for d in databases if d.system_id is not None]:
         raise SystemChangeError(
             "assigned", "Already assigned to a system: " + ", ".join(sorted(assigned))

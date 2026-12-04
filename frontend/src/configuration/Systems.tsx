@@ -5,6 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { matchesWords, selectShown } from "../lib/search";
 import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
@@ -50,6 +51,55 @@ function SystemTabs({ current, unassigned }: { current: "overview" | "unassigned
 function InstanceType({ instance }: { instance: InstanceInfo }) {
   const { t } = useApp();
   return <>{instance.type_key ? t(instance.type_key) : (instance.features ?? "")}</>;
+}
+
+/** Search field with "select all shown" for the lists of unassigned instances and databases.
+ * Chosen entries stay chosen while the search hides them; the counter tells. */
+function SearchBar({
+  query,
+  onQuery,
+  shown,
+  total,
+  chosen,
+  onSelectShown,
+  onClear,
+}: {
+  query: string;
+  onQuery: (query: string) => void;
+  shown: number;
+  total: number;
+  chosen: number;
+  onSelectShown: () => void;
+  onClear: () => void;
+}) {
+  const { t } = useApp();
+  return (
+    <div className="oslo-searchbar">
+      <input
+        type="search"
+        value={query}
+        placeholder={t("search.unassigned")}
+        aria-label={t("ui.search")}
+        onChange={(e) => onQuery(e.target.value)}
+      />
+      <button type="button" className="oslo-secondary" disabled={!shown} onClick={onSelectShown}>
+        {t("search.select_shown")}
+      </button>
+      <button type="button" className="oslo-secondary" disabled={!chosen} onClick={onClear}>
+        {t("search.clear")}
+      </button>
+      <span className="oslo-muted">{t("search.count", { shown, total, chosen })}</span>
+    </div>
+  );
+}
+
+/** What the search looks at for an instance: label, SID, type, host and instance hostname. */
+function instanceFields(instance: InstanceInfo, host: string | undefined, t: (key: string) => string) {
+  return [instance.label, instance.sid, instance.type_key ? t(instance.type_key) : instance.features, host, instance.hostname];
+}
+
+function databaseFields(database: DatabaseInfo) {
+  return [database.label ?? database.name, database.name, database.vendor, database.type, database.host_name];
 }
 
 export function SystemsPage() {
@@ -174,7 +224,9 @@ export function UnassignedPage() {
   const action = useAction();
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const systemName = new Map((systems.data ?? []).map((s) => [s.id, s.name]));
-  const rows = (instances.data ?? []).filter((i) => i.system_id === null);
+  const [query, setQuery] = useState("");
+  const all = (instances.data ?? []).filter((i) => i.system_id === null);
+  const rows = all.filter((i) => matchesWords(query, instanceFields(i, hostName.get(i.host_id), t)));
   const databases = useQuery({
     queryKey: ["databases", "unassigned"],
     queryFn: () => api<DatabaseInfo[]>("/databases?unassigned=true"),
@@ -188,11 +240,22 @@ export function UnassignedPage() {
 
   return (
     <div className="oslo-page">
-      <SystemTabs current="unassigned" unassigned={rows.length + (databases.data?.length ?? 0)} />
+      <SystemTabs current="unassigned" unassigned={all.length + (databases.data?.length ?? 0)} />
       <Messages error={action.error} notice={action.notice} />
+      {all.length > 0 && (
+        <SearchBar
+          query={query}
+          onQuery={setQuery}
+          shown={rows.length}
+          total={all.length}
+          chosen={chosen.length}
+          onSelectShown={() => setChosen(selectShown(chosen, rows.map((i) => i.id)))}
+          onClear={() => setChosen([])}
+        />
+      )}
       {instances.isPending ? (
         <p className="oslo-muted">{t("ui.loading")}</p>
-      ) : !rows.length ? (
+      ) : !all.length ? (
         <p className="oslo-empty">{t("unassigned.none")}</p>
       ) : (
         <>
@@ -270,7 +333,10 @@ export function UnassignedPage() {
           </div>
         </>
       )}
-      <UnassignedDatabases databases={databases.data ?? []} systems={systems.data ?? []} />
+      <UnassignedDatabases
+        databases={(databases.data ?? []).filter((d) => matchesWords(query, databaseFields(d)))}
+        systems={systems.data ?? []}
+      />
     </div>
   );
 }
@@ -366,7 +432,15 @@ export function SystemNewPage() {
   const [pool, setPool] = useState<number | "">("");
   const [stage, setStage] = useState("");
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
-  const rows = (instances.data ?? []).filter((i) => i.system_id === null);
+  const [query, setQuery] = useState("");
+  const [chosenDbs, setChosenDbs] = useState<number[]>([]);
+  const unassignedDbs = useQuery({
+    queryKey: ["databases", "unassigned"],
+    queryFn: () => api<DatabaseInfo[]>("/databases?unassigned=true"),
+  });
+  const all = (instances.data ?? []).filter((i) => i.system_id === null);
+  const rows = all.filter((i) => matchesWords(query, instanceFields(i, hostName.get(i.host_id), t)));
+  const dbRows = (unassignedDbs.data ?? []).filter((d) => matchesWords(query, databaseFields(d)));
 
   // The name follows the suggestion (SID of the application instances) until it is typed.
   useEffect(() => {
@@ -381,7 +455,7 @@ export function SystemNewPage() {
       <Section>
         {instances.isPending ? (
           <p className="oslo-muted">{t("ui.loading")}</p>
-        ) : !rows.length ? (
+        ) : !all.length ? (
           <p>{t("system.create_none")}</p>
         ) : (
           <ActionForm
@@ -389,7 +463,13 @@ export function SystemNewPage() {
             onSubmit={async () => {
               const system = await api<SystemInfo>("/systems", {
                 method: "POST",
-                body: { name: name.trim(), description: description || null, instance_ids: chosen, pool_id: pool === "" ? null : pool },
+                body: {
+                  name: name.trim(),
+                  description: description || null,
+                  instance_ids: chosen,
+                  database_ids: chosenDbs,
+                  pool_id: pool === "" ? null : pool,
+                },
               });
               if (stage) await api(`/systems/${system.id}`, { method: "PATCH", body: { name: system.name, description: system.description, stage } });
               go(`${LIST}/${system.id}`, "system_saved");
@@ -427,6 +507,15 @@ export function SystemNewPage() {
               <StageField value={stage} onChange={setStage} />
             </div>
             <h3>{t("system.choose_instances")}</h3>
+            <SearchBar
+              query={query}
+              onQuery={setQuery}
+              shown={rows.length}
+              total={all.length}
+              chosen={chosen.length}
+              onSelectShown={() => setChosen(selectShown(chosen, rows.map((i) => i.id)))}
+              onClear={() => setChosen([])}
+            />
             <div className="oslo-table-wrap">
               <table className="oslo-table oslo-compact">
                 <thead>
@@ -457,6 +546,45 @@ export function SystemNewPage() {
                 </tbody>
               </table>
             </div>
+            {dbRows.length > 0 && (
+              <>
+                <h3>{t("system.choose_databases")}</h3>
+                <p className="oslo-muted">{t("db.unassigned_hint")}</p>
+                <div className="oslo-table-wrap">
+                  <table className="oslo-table oslo-compact">
+                    <thead>
+                      <tr>
+                        <th>{t("unassigned.select")}</th>
+                        <th>{t("ui.database")}</th>
+                        <th>{t("field.type")}</th>
+                        <th>{t("field.host")}</th>
+                        <th>{t("field.status")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dbRows.map((d) => (
+                        <tr key={d.id}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={d.label ?? d.name}
+                              checked={chosenDbs.includes(d.id)}
+                              onChange={(e) => setChosenDbs(e.target.checked ? [...chosenDbs, d.id] : chosenDbs.filter((c) => c !== d.id))}
+                            />
+                          </td>
+                          <td className="oslo-mono">{d.label ?? d.name}</td>
+                          <td className="oslo-mono">{[d.vendor, d.type].filter(Boolean).join(" ")}</td>
+                          <td>{d.host_name ?? ""}</td>
+                          <td>
+                            <span className="oslo-mono">{d.last_status}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </ActionForm>
         )}
       </Section>

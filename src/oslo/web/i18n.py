@@ -1066,6 +1066,16 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "db.none_unassigned": ("No unassigned databases.", "Keine nicht zugeordneten Datenbanken."),
     "db.assign": ("Assign", "Zuordnen"),
+    "search.unassigned": (
+        "Search instance, SID, type, host …", "Instanz, SID, Typ, Host suchen …"
+    ),
+    "search.select_shown": ("Select all shown", "Alle angezeigten auswählen"),
+    "search.clear": ("Clear selection", "Auswahl aufheben"),
+    "search.count": (
+        "{shown} of {total} shown, {chosen} selected",
+        "{shown} von {total} angezeigt, {chosen} ausgewählt",
+    ),
+    "system.choose_databases": ("Databases of the system", "Datenbanken des Systems"),
     "db.none_in_system": (
         "No databases besides the instances.", "Keine Datenbanken außer den Instanzen."
     ),

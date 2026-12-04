@@ -36,6 +36,8 @@ def system_status(system: System) -> str:
     instances = [i for i in system.instances if not i.is_agent] or system.instances
     statuses = {instance.last_status for instance in instances}
     statuses |= {database.color for database in system.databases}
+    # Databases of the instances (HANA tenants): a stopped tenant shows while HANA runs.
+    statuses |= {d.color for instance in instances for d in instance.databases}
     if not statuses:
         return STATUS_UNKNOWN
     if statuses == {"GREEN"}:
@@ -105,8 +107,9 @@ def _activity(activity: Activity | None) -> dict[str, Any] | None:
     return {"id": activity.id, "kind": activity.kind, "status": activity.status}
 
 
-def database_row(database: Database) -> dict[str, Any]:
-    """A database of a system for the landscape (shown, not operated)."""
+def database_row(database: Database, host: Host | None = None) -> dict[str, Any]:
+    """A database of a system or instance for the landscape (shown, not operated)."""
+    host = host or database.host
     try:
         components = json.loads(database.components or "[]")
     except ValueError:
@@ -119,7 +122,8 @@ def database_row(database: Database) -> dict[str, Any]:
         "vendor": database.vendor,
         "release": database.release,
         "instance_name": database.instance_name,
-        "host": {"id": database.host.id, "name": database.host.name},
+        "host": {"id": host.id, "name": host.name},
+        "instance_id": database.instance_id,
         # Colour like instances; db_status is the status of the host agent.
         "status": database.color,
         "db_status": database.last_status,
@@ -219,6 +223,8 @@ async def landscape_snapshot(session: AsyncSession, catalog: Catalog, user: User
                         # From ListInstances, e.g. "753, patch 1100, changelist 2200000".
                         "version": i.sap_version_info,
                         "depends_on": depends.get(i.id, []),
+                        # HANA: SYSTEMDB and tenants, shown folded below the instance.
+                        "databases": [database_row(d, i.host) for d in i.databases],
                     }
                     for i in instances
                 ],

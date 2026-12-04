@@ -104,3 +104,45 @@ async def test_databases_in_systems(app, api, landscape):
     assert (await api.delete(f"/api/systems/{c['id']}")).status_code == 204
     unassigned = (await api.get("/api/databases", params={"unassigned": True})).json()
     assert maxdb["id"] in {d["id"] for d in unassigned}
+
+
+async def test_databases_of_a_hana_instance(app, api, landscape):
+    """SYSTEMDB and tenants belong to their HANA instance (found by the discovery), not to a
+    system of their own."""
+    listed = {d["name"]: d for d in (await api.get("/api/databases")).json()}
+    c = await system(api, "C")
+    (hana,) = c["instances"]
+    assert listed["SYSTEMDB@HDV"]["instance_id"] == hana["id"]
+    assert listed["HDV@HDV"]["instance_id"] == hana["id"]
+    unassigned = {d["name"] for d in (await api.get("/api/databases?unassigned=true")).json()}
+    assert not unassigned & {"SYSTEMDB@HDV", "HDV@HDV"}
+    assert [d["name"] for d in hana["databases"]] == ["HDV@HDV", "SYSTEMDB@HDV"]
+    assert c["databases"] == []
+    body = {"database_ids": [listed["HDV@HDV"]["id"]]}
+    assert (await api.post(f"/api/systems/{c['id']}/databases", json=body)).status_code == 409
+
+
+def test_a_stopped_tenant_counts_for_the_system():
+    from oslo.landscape import system_status
+    from oslo.models import Database, Instance, System
+
+    hana = Instance(features="HDB|HDB_WORKER", last_status="GREEN")
+    hana.databases = [Database(name="SYSTEMDB@HDV", last_status="RUNNING")]
+    system_ = System(name="C", instances=[hana], databases=[])
+    assert system_status(system_) == "GREEN"
+    hana.databases.append(Database(name="HDV@HDV", last_status="STOPPED"))
+    assert system_status(system_) == "YELLOW"
+
+
+async def test_create_a_system_with_a_database(app, api, landscape):
+    maxdb = await add_maxdb(api, landscape)
+    c = await system(api, "C")
+    assert (await api.delete(f"/api/systems/{c['id']}")).status_code == 204
+    body = {
+        "name": "N",
+        "instance_ids": [c["instances"][0]["id"]],
+        "database_ids": [maxdb["id"]],
+    }
+    response = await api.post("/api/systems", json=body)
+    assert response.status_code == 201, response.text
+    assert [d["name"] for d in response.json()["databases"]] == ["HDV"]

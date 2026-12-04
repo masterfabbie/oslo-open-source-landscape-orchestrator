@@ -2,7 +2,7 @@
 // while the instance type filter is active). Diagnostics agents come last, in their own group
 // that is closed at first. Systems or instances can be selected.
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { DatabaseRow, InstanceRow, SystemRow, TargetType } from "../lib/types";
 import type { Selection } from "./selection";
 import { StatusBadge, StatusDot, useApp } from "./ui";
@@ -46,6 +46,8 @@ export function SystemsTable({
   const [open, setOpen] = useState<Set<number>>(loadOpen);
   // Systems whose group of diagnostics agents is open.
   const [openAgents, setOpenAgents] = useState<Set<number>>(new Set());
+  // Instances whose group of databases (HANA tenants) is open.
+  const [openDatabases, setOpenDatabases] = useState<Set<number>>(new Set());
   useEffect(() => {
     try {
       sessionStorage.setItem(OPEN_KEY, JSON.stringify([...open]));
@@ -163,7 +165,53 @@ export function SystemsTable({
                 const main = instances.filter((i) => !i.agent);
                 const agents = instances.filter((i) => i.agent).sort((a, b) => a.label.localeCompare(b.label));
                 const agentsOpen = expandAll || openAgents.has(system.id);
-                const renderInstance = (instance: InstanceRow) => {
+                const renderInstance = (instance: InstanceRow) => (
+                  <Fragment key={instance.id}>
+                    {renderInstanceRow(instance)}
+                    {renderInstanceDatabases(instance)}
+                  </Fragment>
+                );
+                // HANA: SYSTEMDB and tenants, folded below the instance like the agents.
+                const renderInstanceDatabases = (instance: InstanceRow) => {
+                  const own = instance.databases ?? [];
+                  if (!own.length) return null;
+                  const dbOpen = expandAll || openDatabases.has(instance.id);
+                  return (
+                    <>
+                      <tr className="oslo-instance oslo-agent-group">
+                        <td />
+                        <td className="oslo-indent oslo-indent-2" colSpan={7}>
+                          <button
+                            type="button"
+                            className="oslo-toggle"
+                            aria-expanded={dbOpen}
+                            disabled={expandAll}
+                            onClick={() =>
+                              setOpenDatabases((current) => {
+                                const next = new Set(current);
+                                if (next.has(instance.id)) next.delete(instance.id);
+                                else next.add(instance.id);
+                                return next;
+                              })
+                            }
+                          >
+                            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                              <path d={dbOpen ? "M2 4l4 4 4-4" : "M4 2l4 4-4 4"} fill="none" stroke="currentColor" strokeWidth="1.6" />
+                            </svg>
+                          </button>{" "}
+                          <span className="oslo-muted">
+                            {t("ui.databases")} ({own.length})
+                          </span>{" "}
+                          {own.map((d) => (
+                            <StatusDot key={d.id} status={d.status} label={`${d.name}: ${t(`status.${d.status}`)}`} />
+                          ))}
+                        </td>
+                      </tr>
+                      {dbOpen && own.map((d) => renderDatabase(d, true))}
+                    </>
+                  );
+                };
+                const renderInstanceRow = (instance: InstanceRow) => {
                     const checked = selection.kind === "INSTANCE" && selected.has(instance.id);
                     return (
                       <tr
@@ -203,15 +251,15 @@ export function SystemsTable({
                 // Databases are not selectable (no operations yet); hidden while the instance
                 // type filter shows only some instances.
                 const databases = instances.length === system.instances.length ? (system.databases ?? []) : [];
-                const renderDatabase = (database: DatabaseRow) => (
+                const renderDatabase = (database: DatabaseRow, nested = false) => (
                   <tr
                     key={`db${database.id}`}
                     className={`oslo-instance oslo-database${openDatabaseId === database.id ? " oslo-current-row" : ""}`}
                   >
                     <td className="oslo-check" />
-                    <td className="oslo-indent">
+                    <td className={nested ? "oslo-indent oslo-indent-2" : "oslo-indent"}>
                       <button type="button" className="oslo-open oslo-mono" onClick={() => onOpenDatabase?.(database.id)}>
-                        {database.label}
+                        {nested ? database.name : database.label}
                       </button>
                       <span className="oslo-sub">{t("ui.database")}</span>
                     </td>
@@ -230,7 +278,7 @@ export function SystemsTable({
                 return (
                   <>
                     {main.map(renderInstance)}
-                    {databases.map(renderDatabase)}
+                    {databases.map((d) => renderDatabase(d))}
                     {agents.length > 0 && (
                       <tr className="oslo-instance oslo-agent-group">
                         <td />

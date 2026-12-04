@@ -242,7 +242,7 @@ export function SystemDrawer({
 
 // --- instance --------------------------------------------------------------------------
 
-type InstanceTab = "general" | "status" | "log";
+type InstanceTab = "general" | "status" | "databases" | "log";
 
 function Processes({ instance }: { instance: InstanceRow }) {
   const { t, language } = useApp();
@@ -311,6 +311,7 @@ export function InstanceDrawer({
   onRun,
   bundleReady,
   onOpenSystem,
+  onOpenDatabase,
 }: {
   instance: InstanceRow | undefined;
   system: SystemRow | undefined;
@@ -319,6 +320,7 @@ export function InstanceDrawer({
   onRun: Run;
   bundleReady?: BundleReady;
   onOpenSystem: (id: number) => void;
+  onOpenDatabase?: (id: number) => void;
 }) {
   const { t, language } = useApp();
   const [tab, setTab] = useState<InstanceTab>("general");
@@ -326,9 +328,11 @@ export function InstanceDrawer({
   useEffect(() => setTab("general"), [instance?.id]);
   if (!instance) return null;
 
+  const databases = instance.databases ?? [];
   const tabs: [InstanceTab, string][] = [
     ["general", t("tab.general")],
     ["status", t("ui.tab_status")],
+    ...(databases.length ? [["databases", `${t("ui.databases")} (${databases.length})`] as [InstanceTab, string]] : []),
     ["log", t("ui.tab_log")],
   ];
   return (
@@ -400,6 +404,19 @@ export function InstanceDrawer({
         </>
       )}
       {tab === "status" && <Processes instance={instance} />}
+      {tab === "databases" && (
+        <ul className="oslo-instance-list">
+          {databases.map((database) => (
+            <li key={database.id}>
+              <button type="button" onClick={() => onOpenDatabase?.(database.id)}>
+                <StatusDot status={database.status} label={t(`status.${database.status}`)} />
+                <span className="oslo-mono">{database.name}</span>
+                <span className="oslo-muted oslo-right">{database.db_status}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {tab === "log" && <RecentActivities filter={`instance_id=${instance.id}`} />}
     </aside>
   );

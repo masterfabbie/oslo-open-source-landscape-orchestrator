@@ -903,6 +903,19 @@ Instanz (läuft → grün, gestoppt → grau, Warnung oder im Übergang → gelb
 kommt aus der Discovery und aus „Status aktualisieren“. Starten und stoppen kann OSLO diese
 Datenbanken noch nicht; ein Systemstart lässt sie aus.
 
+**Datenbanken einer HANA-Instanz** (`SYSTEMDB@<SID>` und Tenants) ordnet die Discovery selbst
+ihrer Instanz zu: gleicher Host, HANA-Instanz, SID nach dem `@` gleich der SID der Instanz (sonst
+`Database/InstanceName` endet mit der Instanznummer; Annahme). Sie erscheinen nicht unter „Nicht
+zugeordnet“, sondern in der Landschaft zugeklappt unter der Instanz („Datenbanken (2)“ mit
+Statuskästchen) und in der Detailleiste der Instanz im Reiter „Datenbanken“. Ein gestoppter
+Tenant macht das System gelb, auch wenn die HANA-Instanz läuft.
+
+**Suchen und auswählen:** „Nicht zugeordnet“ und „System anlegen“ haben ein Suchfeld über
+Instanz, SID, Typ, Host und Instanz-Hostnamen (alle Wörter müssen passen, z. B. `sap016 E83`),
+„Alle angezeigten auswählen“ und „Auswahl aufheben“; ein Zähler nennt angezeigte und ausgewählte
+Einträge. Ausgewählte bleiben ausgewählt, auch wenn die Suche sie ausblendet. „System anlegen“
+bietet auch nicht zugeordnete Datenbanken an (z. B. die MaxDB eines Content Servers).
+
 **Content Server** (Feature `CONTENTSERVER`) haben einen eigenen Instanztyp („Content Server“,
 auch im Filter „Instanztyp“); für die Reihenfolge zählen sie als Anwendungsserver.
 
@@ -988,6 +1001,7 @@ keine Inventardaten.
 | PUT | `/api/hosts/{id}/pool` | Host einem Pool zuordnen (`{"pool_id": id}`, `null` entfernt) |
 | PUT | `/api/hosts/{id}/stage` | Stufe eines Hosts (`{"stage": "quality"}`, `null` entfernt); auch während einer Aktivität |
 | GET | `/api/databases` | Datenbanken aller Hosts mit `system_id`; `?unassigned=true` nur nicht zugeordnete, mit `suggested_system_id` |
+| POST | `/api/systems` mit `database_ids` | beim Anlegen auch nicht zugeordnete Datenbanken übernehmen |
 | POST | `/api/systems/{id}/databases` | nicht zugeordnete Datenbanken zuordnen (`{"database_ids": [ids]}`) |
 | DELETE | `/api/systems/{id}/databases/{database_id}` | Datenbank aus dem System entfernen |
 | GET | `/api/pools` | Pools mit ihren Systemen und Hosts (`system_ids`, `host_ids`) |

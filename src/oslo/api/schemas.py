@@ -94,6 +94,8 @@ class DatabaseOut(BaseModel):
     status_checked_at: datetime | None
     # Like instances: the system it belongs to (None: unassigned).
     system_id: int | None = None
+    # Part of an instance (HANA SYSTEMDB and tenants), set by the discovery.
+    instance_id: int | None = None
     label: str = ""
 
 
@@ -431,6 +433,8 @@ class SystemCreate(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     instance_ids: list[int] = Field(min_length=1, max_length=200)
     pool_id: int | None = None
+    # Unassigned databases that are no instances, e.g. the MaxDB of a content server.
+    database_ids: list[int] = Field(default=[], max_length=200)
 
 
 Stage = Literal["sandbox", "development", "quality", "preprod", "production"]
