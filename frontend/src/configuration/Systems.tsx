@@ -9,6 +9,7 @@ import { matchesWords, selectShown } from "../lib/search";
 import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
+import { CustomInstancesSection } from "./CustomInstances";
 import { type DatabaseInfo, type InstanceInfo, type PoolInfo, STAGES, type SidInfo, type SystemInfo } from "./types";
 
 const LIST = "/configuration/systems";
@@ -805,6 +806,9 @@ export function SystemPage({ id }: { id: number }) {
         <p>
           <a href={`${LIST}/unassigned`}>{t("db.unassigned")}</a>
         </p>
+      </Section>
+      <Section title={t("custom_instance.title")} hint={t("custom_instance.hint")}>
+        <CustomInstancesSection systemId={id} hosts={hosts.data ?? []} />
       </Section>
       <Section title={t("credentials.per_sid")} hint={t("credentials.sid_hint")}>
         {systemSids.map((sid) => (

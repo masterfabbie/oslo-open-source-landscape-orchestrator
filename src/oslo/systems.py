@@ -153,7 +153,12 @@ async def create_system(
     """Create a system from unassigned instances (and databases). The caller commits."""
     name = await _check_name(session, name)
     instances = await _unassigned(session, instance_ids)
-    system = System(name=name, description=(description or "").strip() or None, databases=[])
+    system = System(
+        name=name,
+        description=(description or "").strip() or None,
+        databases=[],
+        custom_instances=[],
+    )
     session.add(system)
     await session.flush()
     for instance in instances:

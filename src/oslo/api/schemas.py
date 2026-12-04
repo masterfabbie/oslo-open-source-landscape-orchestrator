@@ -105,6 +105,50 @@ class DatabaseListOut(DatabaseOut):
     suggested_system_id: int | None = None
 
 
+class CustomInstanceOut(BaseModel):
+    """A service or container started and stopped through oslo_unit (custom instance)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    host_id: int
+    system_id: int | None
+    kind: str
+    target: str
+    role: str = Field(validation_alias=AliasChoices("role_name", "role"))
+    start_priority: str | None
+    description: str | None
+    last_status: str
+    unit_status: str | None
+    status_checked_at: datetime | None
+    label: str = ""
+
+
+class CustomInstanceListOut(CustomInstanceOut):
+    host_name: str = ""
+    system_name: str | None = None
+
+
+class CustomInstanceIn(BaseModel):
+    name: str = Field(max_length=64)
+    host_id: int
+    kind: Literal["service", "container"]
+    target: str = Field(max_length=255)
+    role: Literal["database", "central", "application"] = "application"
+    start_priority: str | None = Field(default=None, max_length=16)
+    description: str | None = Field(default=None, max_length=2000)
+    system_id: int | None = None
+
+
+class AllowedUnitOut(BaseModel):
+    kind: str
+    target: str
+    status: str
+    # The custom instance already defined for it, if any.
+    custom_instance_id: int | None = None
+
+
 class DatabaseIds(BaseModel):
     database_ids: list[int] = Field(min_length=1, max_length=200)
 
@@ -202,6 +246,7 @@ class SystemOut(BaseModel):
     required_by_ids: list[int]
     instances: list[InstanceOut]
     databases: list[DatabaseOut] = []
+    custom_instances: list[CustomInstanceOut] = []
 
 
 class DiscoveryOut(BaseModel):

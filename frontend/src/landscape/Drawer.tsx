@@ -4,10 +4,19 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { ApiError, api } from "../lib/api";
 import type { BundleReady } from "../lib/categories";
 import { hasRole } from "../lib/i18n";
-import type { Activity, DatabaseRow, HostRow, InstanceRow, OperationDef, ProcessList, SystemRow } from "../lib/types";
+import type {
+  Activity,
+  CustomInstanceRow,
+  DatabaseRow,
+  HostRow,
+  InstanceRow,
+  OperationDef,
+  ProcessList,
+  SystemRow,
+} from "../lib/types";
 import { reachOf } from "./filter";
 import { OperationMenus } from "./OperationMenus";
 import type { Selection } from "./selection";
@@ -134,6 +143,7 @@ export function SystemDrawer({
   notify,
   onOpenInstance,
   onOpenDatabase,
+  onOpenCustom,
 }: {
   system: SystemRow | undefined;
   operations: OperationDef[];
@@ -143,6 +153,7 @@ export function SystemDrawer({
   notify: (toast: Omit<Toast, "id">) => void;
   onOpenInstance: (id: number) => void;
   onOpenDatabase?: (id: number) => void;
+  onOpenCustom?: (id: number) => void;
 }) {
   const { t, role } = useApp();
   const queries = useQueryClient();
@@ -227,6 +238,24 @@ export function SystemDrawer({
                   <span className="oslo-mono">{database.label}</span>
                   <span className="oslo-muted">{t("ui.database")}</span>
                   <span className="oslo-muted oslo-right">{database.host.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {(system.custom_instances ?? []).length > 0 && (
+        <>
+          <h3>{t("custom_instance.title")}</h3>
+          <ul className="oslo-instance-list">
+            {(system.custom_instances ?? []).map((custom) => (
+              <li key={custom.id}>
+                <button type="button" onClick={() => onOpenCustom?.(custom.id)}>
+                  <StatusDot status={custom.status} label={t(`status.${custom.status}`)} />
+                  <span>{custom.label}</span>
+                  <span className="oslo-muted">{t(`custom_instance.kind.${custom.kind}`)}</span>
+                  <span className="oslo-muted oslo-right">{custom.host.name}</span>
                 </button>
               </li>
             ))}
@@ -574,3 +603,108 @@ const DB_COLORS: Record<string, string> = {
   INSERVICE: "YELLOW",
   ERROR: "RED",
 };
+
+// --- custom instance (service or container) ------------------------------------------------
+
+const CUSTOM_OPERATIONS = ["start", "stop", "restart"] as const;
+
+export function CustomInstanceDrawer({
+  custom,
+  system,
+  onClose,
+  onOpenSystem,
+  notify,
+}: {
+  custom: CustomInstanceRow | undefined;
+  system: SystemRow | undefined;
+  onClose: () => void;
+  onOpenSystem: (id: number) => void;
+  notify: (toast: Omit<Toast, "id">) => void;
+}) {
+  const { t, language, role } = useApp();
+  const queries = useQueryClient();
+  // Stop and restart need a second click, as in the action bar.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEscape(onClose);
+  if (!custom) return null;
+  const run = async (operation: (typeof CUSTOM_OPERATIONS)[number]) => {
+    if (operation !== "start" && confirming !== operation) {
+      setConfirming(operation);
+      return;
+    }
+    setConfirming(null);
+    setBusy(true);
+    const label = `${t(`op.${operation}`)} ${custom.label}`;
+    try {
+      const activity = await api<Activity>(`/custom-instances/${custom.id}/${operation}`, { method: "POST" });
+      notify({ kind: "success", text: t("ui.started", { operation: label }), activityId: activity.id });
+      void queries.invalidateQueries({ queryKey: ["landscape"] });
+    } catch (exc) {
+      const text = exc instanceof ApiError && exc.status === 409 ? t("ui.busy") : String((exc as Error).message);
+      notify({ kind: "error", text: `${label}: ${text}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <aside className="oslo-drawer" aria-label={custom.label}>
+      <Header title={custom.label} subtitle={t(`custom_instance.kind.${custom.kind}`)} onClose={onClose}>
+        <StatusBadge status={custom.status} />
+      </Header>
+      {hasRole(role, "operator") && (
+        <div className="oslo-drawer-ops">
+          {CUSTOM_OPERATIONS.map((operation) => (
+            <button
+              key={operation}
+              type="button"
+              className={operation === "start" ? "" : confirming === operation ? "oslo-danger" : "secondary"}
+              disabled={busy}
+              onClick={() => void run(operation)}
+            >
+              {confirming === operation ? t("ui.confirm_operation", { operation: t(`op.${operation}`) }) : t(`op.${operation}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      <dl className="oslo-facts">
+        <dt>{t("field.system")}</dt>
+        <dd>
+          {system ? (
+            <button type="button" className="link" onClick={() => onOpenSystem(system.id)}>
+              {system.name}
+            </button>
+          ) : (
+            "–"
+          )}
+        </dd>
+        <dt>{t("field.host")}</dt>
+        <dd>{custom.host.name}</dd>
+        <dt>{t("custom_instance.unit")}</dt>
+        <dd className="oslo-mono">{custom.target}</dd>
+        <dt>{t("field.role")}</dt>
+        <dd>{t(`ui.role.${custom.role}`)}</dd>
+        <dt>{t("field.priority")}</dt>
+        <dd>{custom.start_priority ?? "–"}</dd>
+        <dt>{t("field.status")}</dt>
+        <dd className="oslo-mono">{custom.unit_status ?? "–"}</dd>
+        <dt>{t("field.checked_at")}</dt>
+        <dd>{formatTime(custom.status_checked_at, language) || "–"}</dd>
+        {custom.description && (
+          <>
+            <dt>{t("field.description")}</dt>
+            <dd>{custom.description}</dd>
+          </>
+        )}
+      </dl>
+      <p className="oslo-muted">{t("custom_instance.drawer_hint")}</p>
+      {hasRole(role, "configurator") && system && (
+        <div className="oslo-drawer-links">
+          <a href={`/configuration/systems/${system.id}`}>{t("action.configure")}</a>
+        </div>
+      )}
+      <h3>{t("ui.recent_activities")}</h3>
+      <RecentActivities filter={`system_id=${custom.system_id ?? 0}`} />
+    </aside>
+  );
+}

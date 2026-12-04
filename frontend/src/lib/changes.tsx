@@ -23,6 +23,7 @@ export const OBJECT_TYPES = [
   "sid",
   "system",
   "pool",
+  "custom_instance",
   "custom_operation",
   "template",
   "schedule",

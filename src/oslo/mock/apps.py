@@ -250,6 +250,7 @@ BUNDLE_OPERATIONS = (
     "oslo_update",
     "oslo_restart_service",
     "oslo_restart_service_force",
+    "oslo_unit",
 )
 
 HOSTAGENT_VERSION_LINES = (

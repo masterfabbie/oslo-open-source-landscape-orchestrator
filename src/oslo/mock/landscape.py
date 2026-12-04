@@ -185,6 +185,34 @@ class MockOperationRun:
 
 
 @dataclass
+class MockUnit:
+    """A systemd service or Docker container that oslo_unit manages (custom instances).
+
+    ``allowed``: listed in oslo/allowed_units on the host. ``broken``: a start fails (the
+    service or container ends with an error). Starting and stopping take the durations of
+    the landscape, like instances.
+    """
+
+    kind: str  # "service" or "container"
+    name: str
+    running: bool = False
+    allowed: bool = True
+    broken: bool = False
+    failed: bool = False
+    _change: tuple[float, bool] | None = None  # (time, running afterwards)
+
+    def status(self, now: float) -> str:
+        if self._change is not None:
+            at, running = self._change
+            if now < at:
+                return "starting" if running else "stopping"
+            self.running, self._change = running, None
+        if self.failed:
+            return "failed"
+        return "running" if self.running else "stopped"
+
+
+@dataclass
 class MockHost:
     name: str
     bind: str = "127.0.0.1"
@@ -200,6 +228,8 @@ class MockHost:
     bundle_key: str | None = None
     # PRETTY_NAME of /etc/os-release, reported by oslo_version (None: no such line).
     os_pretty_name: str | None = None
+    # Services and containers for oslo_unit (custom instances).
+    units: list[MockUnit] = field(default_factory=list)
 
     @property
     def hostagent_port(self) -> int:
@@ -274,6 +304,10 @@ class MockLandscape:
                         _started_at=now if running else None,
                     )
                 )
+            for unit in host_data.get("units", []):
+                host.units.append(
+                    MockUnit(unit["kind"], unit["name"], running=unit.get("running", False))
+                )
             for db in host_data.get("databases", []):
                 host.databases.append(MockDatabase(db["name"], db["type"], db.get("instance_nr")))
             hosts.append(host)
@@ -340,6 +374,34 @@ class MockLandscape:
         )
         return [first, f"Instance agent of {sid}/{nr} is running again"], 0
 
+    def _unit(self, host: MockHost, arguments: dict[str, str]) -> tuple[list[str], int]:
+        """oslo_unit like oslo/oslo_unit.sh: only units of the allowlist."""
+        action = arguments.get("PARAM-ACTION", "")
+        now = self.clock()
+        allowed = [u for u in host.units if u.allowed]
+        if action == "list":
+            lines = [f"oslo_unit allowed={u.kind} {u.name} status={u.status(now)}" for u in allowed]
+            return lines, 0
+        kind, name = arguments.get("PARAM-KIND", ""), arguments.get("PARAM-TARGET", "")
+        unit = next((u for u in allowed if u.kind == kind and u.name == name), None)
+        if unit is None:
+            return [f"[ERROR]: {kind} {name} is not listed in oslo/allowed_units"], 1
+        state = unit.status(now)
+        if action in ("start", "stop"):
+            start = action == "start"
+            if start and unit.broken:
+                unit.running, unit.failed, unit._change = False, True, None
+                tool = "systemctl" if kind == "service" else "docker"
+                return [f"[ERROR]: {tool} start {name} failed"], 1
+            if state != ("running" if start else "stopped"):
+                unit.failed = False
+                duration = self.start_duration if start else self.stop_duration
+                unit._change = (now + duration, start)
+            state = unit.status(now)
+        elif action != "status":
+            return [f"[ERROR]: unknown action: {action}"], 1
+        return [f"oslo_unit status={state} detail={state}"], 0
+
     def run_bundle_operation(
         self, host: MockHost, name: str, arguments: dict[str, str] | None = None
     ) -> MockOperationRun:
@@ -351,6 +413,8 @@ class MockLandscape:
         exit_code = 0
         if name.startswith("oslo_restart_service"):
             lines, exit_code = self._restart_service(host, name, arguments or {})
+        elif name == "oslo_unit":
+            lines, exit_code = self._unit(host, arguments or {})
         elif name == "oslo_version":
             lines = [
                 f"oslo_bundle version={host.bundle_version or 'none'}",

@@ -13,8 +13,9 @@ from sqlalchemy.orm import selectinload
 from .clients import SoapError
 from .connections import ClientFactory
 from .crypto import SecretError
+from .custominstances import UnitError, apply_status, unit_status
 from .discovery import components_json, instance_status
-from .models import STATUS_UNKNOWN, Database, Host, Instance
+from .models import STATUS_UNKNOWN, CustomInstance, Database, Host, Instance
 
 
 async def refresh_databases(
@@ -48,6 +49,25 @@ async def refresh_databases(
                 database.last_status = found.status.name
                 database.components = components_json(found)
                 database.status_checked_at = now
+    return warnings
+
+
+async def refresh_custom_instances(
+    customs: Iterable[CustomInstance], clients: ClientFactory
+) -> list[str]:
+    """Read the status of services and containers (oslo_unit status). One that cannot be
+    read gets UNKNOWN and a warning. The caller commits."""
+    warnings = []
+    for custom in customs:
+        now = datetime.now(UTC)
+        try:
+            async with clients.hostagent(custom.host) as agent:
+                status = await unit_status(agent, "status", custom)
+        except (SoapError, SecretError, UnitError) as exc:
+            apply_status(custom, None, now)
+            warnings.append(f"{custom.label} on {custom.host.name} could not be queried ({exc})")
+        else:
+            apply_status(custom, status, now)
     return warnings
 
 
@@ -92,4 +112,8 @@ async def refresh_system(
     ):
         hosts.setdefault(database.host.id, database.host)
     warnings += await refresh_databases(session, hosts.values(), clients)
+    customs = await session.scalars(
+        select(CustomInstance).where(CustomInstance.system_id == system_id)
+    )
+    warnings += await refresh_custom_instances(customs, clients)
     return warnings

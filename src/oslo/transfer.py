@@ -39,11 +39,13 @@ from sqlalchemy.orm import selectinload
 from .attention import RULES_KEY, RuleError, load_rules, save_rules
 from .catalog import Catalog
 from .crypto import SecretBox
+from .custominstances import CustomInstanceError, CustomInstanceValues, apply_values, check_values
 from .customops import CustomOperationError, save_operation, save_parameter
 from .dependencies import DependencyError, set_dependencies
 from .hosts import Connection, HostChangeError, update_connection
 from .models import (
     STAGES,
+    CustomInstance,
     CustomOperation,
     Database,
     Host,
@@ -249,6 +251,18 @@ async def export_configuration(
                 "instances": [_instance_ref(i) for i in s.instances],
                 "databases": [
                     {"host": d.host.name, "name": d.name, "type": d.type} for d in s.databases
+                ],
+                "custom_instances": [
+                    {
+                        "name": c.name,
+                        "host": c.host.name,
+                        "kind": c.kind,
+                        "target": c.target,
+                        "role": c.role_name,
+                        "start_priority": c.start_priority,
+                        "description": c.description,
+                    }
+                    for c in s.custom_instances
                 ],
             }
             for s in systems
@@ -574,11 +588,11 @@ async def _system(ctx: _Context, item: dict) -> tuple[str, str]:
             found.append(instance)
     created = system is None
     if created:
-        if not found:
+        if not found and not item.get("custom_instances"):
             raise ValueError(
                 "None of its instances is known; run a discovery of its hosts, then import again"
             )
-        system = System(name=name, databases=[])
+        system = System(name=name, databases=[], custom_instances=[])
         system.tags = []
         ctx.session.add(system)
         await ctx.session.flush()
@@ -604,6 +618,40 @@ async def _system(ctx: _Context, item: dict) -> tuple[str, str]:
             taken.append(label)
         else:
             database.system_id = system.id
+    for ref in item.get("custom_instances") or []:
+        label = f"custom instance {ref.get('name')} ({ref.get('host')})"
+        host = await ctx.session.scalar(
+            select(Host).where(func.lower(Host.name) == str(ref.get("host") or "").lower())
+        )
+        if host is None:
+            missing.append(label)
+            continue
+        custom = await ctx.session.scalar(
+            select(CustomInstance).where(
+                func.lower(CustomInstance.name) == str(ref.get("name") or "").strip().lower()
+            )
+        )
+        if custom is not None and custom.system_id not in (None, system.id):
+            taken.append(label)
+            continue
+        values = CustomInstanceValues(
+            name=str(ref.get("name") or ""),
+            host_id=host.id,
+            kind=str(ref.get("kind") or ""),
+            target=str(ref.get("target") or ""),
+            role=str(ref.get("role") or "application"),
+            start_priority=ref.get("start_priority"),
+            description=ref.get("description"),
+            system_id=system.id,
+        )
+        try:
+            await check_values(ctx.session, values, custom)
+        except CustomInstanceError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
+        if custom is None:
+            custom = CustomInstance()
+            ctx.session.add(custom)
+        apply_values(custom, values)
     pool_name = item.get("pool")
     pool = (
         await ctx.session.scalar(select(Pool).where(Pool.name == pool_name)) if pool_name else None

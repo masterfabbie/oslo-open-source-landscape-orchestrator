@@ -271,6 +271,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "cfg.type.system": ("System", "System"),
     "cfg.type.pool": ("Pool", "Pool"),
     "cfg.type.custom_operation": ("Custom operation", "Eigene Operation"),
+    "cfg.type.custom_instance": ("Service or container", "Dienst oder Container"),
     "cfg.type.template": ("Operation template", "Operationsvorlage"),
     "cfg.type.schedule": ("Schedule", "Einplanung"),
     "cfg.type.certificate": ("Certificate", "Zertifikat"),
@@ -1056,6 +1057,51 @@ TEXTS: dict[str, tuple[str, str]] = {
         "OSLO zeigt den Status dieser Datenbank; starten und stoppen kann es sie noch nicht.",
     ),
     "db.components": ("Components", "Komponenten"),
+    "custom_instance.title": ("Services and containers", "Dienste und Container"),
+    "custom_instance.hint": (
+        "Custom instances: systemd services or Docker containers on a host, e.g. a cloud "
+        "connector. OSLO starts and stops them with the system by their role through the "
+        "OSLO operations, only those the host lists in oslo/allowed_units.",
+        "Eigene Instanzen: systemd-Dienste oder Docker-Container auf einem Host, z. B. ein "
+        "Cloud Connector. OSLO startet und stoppt sie mit dem System nach ihrer Rolle über die "
+        "OSLO-Operationen, nur die, die der Host in oslo/allowed_units erlaubt.",
+    ),
+    "custom_instance.kind": ("Kind", "Art"),
+    "custom_instance.kind.service": ("Service", "Dienst"),
+    "custom_instance.kind.container": ("Container", "Container"),
+    "custom_instance.unit": ("Service or container", "Dienst oder Container"),
+    "custom_instance.none": (
+        "No services or containers in this system.",
+        "Keine Dienste oder Container in diesem System.",
+    ),
+    "custom_instance.unassigned": (
+        "Services and containers without a system",
+        "Dienste und Container ohne System",
+    ),
+    "custom_instance.add": ("Add service or container", "Dienst oder Container hinzufügen"),
+    "custom_instance.edit": ("Change", "Ändern"),
+    "custom_instance.cancel": ("Cancel", "Abbrechen"),
+    "custom_instance.remove": ("Remove", "Entfernen"),
+    "custom_instance.assign": ("Add to this system", "Diesem System zuordnen"),
+    "custom_instance.delete": ("Delete", "Löschen"),
+    "custom_instance.delete_confirm": ("Delete {name}?", "{name} löschen?"),
+    "custom_instance.allowed": ("Allowed on the host", "Am Host erlaubt"),
+    "custom_instance.allowed_none": (
+        "none (oslo/allowed_units)",
+        "keine (oslo/allowed_units)",
+    ),
+    "custom_instance.allowed_error": ("could not be read", "nicht lesbar"),
+    "custom_instance.role_hint": (
+        "Order in system operations, like instances",
+        "Reihenfolge bei Systemoperationen, wie bei Instanzen",
+    ),
+    "custom_instance.drawer_hint": (
+        "Started and stopped through the OSLO operations (oslo_unit) of the host, also with "
+        "the system.",
+        "Gestartet und gestoppt über die OSLO-Operationen (oslo_unit) des Hosts, auch mit dem "
+        "System.",
+    ),
+    "target.CUSTOM_INSTANCE": ("Service or container", "Dienst oder Container"),
     "db.no_components": ("No components reported.", "Keine Komponenten gemeldet."),
     "db.unassigned": ("Unassigned databases", "Nicht zugeordnete Datenbanken"),
     "db.unassigned_hint": (

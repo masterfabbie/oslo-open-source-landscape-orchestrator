@@ -19,6 +19,7 @@ OPERATION_ROUTES = frozenset(
     {
         "/instances/{instance_id}/{operation}",
         "/systems/{system_id}/{operation}",
+        "/custom-instances/{custom_id}/{operation}",
         "/hosts/{host_id}/{operation}",
         "/mass-operations",
         "/instances/{instance_id}/operations/{key}",

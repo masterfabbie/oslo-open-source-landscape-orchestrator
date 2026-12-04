@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from .models import (
     ConfigChange,
+    CustomInstance,
     CustomOperation,
     CustomOperationParameter,
     Database,
@@ -102,6 +103,20 @@ SPECS: dict[type, Spec] = {
     ),
     System: Spec("system", ("name", "description", "stage"), lambda o: o.name),
     Pool: Spec("pool", ("name", "description"), lambda o: o.name),
+    CustomInstance: Spec(
+        "custom_instance",
+        (
+            "name",
+            "host_id",
+            "system_id",
+            "kind",
+            "target",
+            "role_name",
+            "start_priority",
+            "description",
+        ),
+        lambda o: o.name,
+    ),
     CustomOperation: Spec(
         "custom_operation",
         (

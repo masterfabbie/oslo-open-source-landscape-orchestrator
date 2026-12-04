@@ -103,6 +103,7 @@ Alles liegt unter `src/oslo/`.
 | `landscape.py` | Daten der Landscape-Seite (`landscape_snapshot`), Gesamtstatus eines Systems, laufende Aktivitäten je System und Host, Prozesse einer Instanz live (`read_processes`) |
 | `events.py` | Änderungen als Server-Sent Events (`/api/events`): Fingerabdruck der Datenbank, alle 2 Sekunden geprüft |
 | `status.py` | Status lesen ohne Aktivität: Instanzen eines Systems (Knopf „Status aktualisieren“) und Datenbanken |
+| `custominstances.py` | Dienste und Container (eigene Instanzen): prüfen, speichern, `oslo_unit` aufrufen, erlaubte Einträge eines Hosts |
 | `systems.py` | Systeme als Gruppen von Instanzen: anlegen, zuordnen, entfernen, löschen, Namens- und Zuordnungsvorschläge, abgeleitete „Hängt ab von“-SIDs |
 | `pools.py` | Zuordnung von Systemen zu Pools |
 | `operations.py` | Start, Stopp, Neustart, Discovery als Hintergrund-Aktivitäten, Massenoperationen (`OperationRunner`) |
@@ -181,6 +182,25 @@ Wichtige Entwurfsentscheidungen:
   Datenbank auch bei laufender Instanz. Suche und „Alle angezeigten auswählen“ unter
   „Nicht zugeordnet“ und „System anlegen“ (`frontend/src/lib/search.ts`), dort auch nicht
   zugeordnete Datenbanken (`SystemCreate.database_ids`).
+- **Dienste und Container** (eigene Instanzen, Wunsch des Eigentümers 2026-12-04, Vorbild
+  „Custom Instance“ in LaMa: systemd und Docker, kein Skript, Erlaubnisliste am Host, Teil der
+  Systemoperationen): Tabelle `custom_instances` (Migration 0019, `models.CustomInstance` mit
+  `label`, `role`, `priority` wie `Instance`), `custominstances.py` (Prüfen, Speichern,
+  `run_unit`, `unit_status`, `allowed_units`). Bündeloperation `oslo_unit` (`oslo_unit.conf`,
+  `oslo/oslo_unit.sh`, Aktionen `start`/`stop`/`status`/`list`), nur Einträge aus
+  `oslo/allowed_units` (Datei des Hosts: in `bundle.HOST_ONLY`, beim Update behalten, leer aus
+  `install.sh`). Runner: `Member = Instance | CustomInstance`; Statusmaps sind nach Objekt
+  geschlüsselt, `_read_status`/`_request` verzweigen; `_instances_by_system` liefert beide.
+  Einzeln über `submit_custom_instance` (`TargetType.CUSTOM_INSTANCE`, Id in `options`, sperrt
+  das System), API `/api/custom-instances` (CRUD Konfigurator, `POST …/{id}/start|stop|restart`
+  Operator), `GET /api/hosts/{id}/allowed-units`. Status in `refresh_system`, Discovery (API und
+  Aktivität) und beim Anlegen (`status.refresh_custom_instances`), zählt in `system_status`.
+  Ändern nicht während einer Aktivität des Systems. Konfigurationsprotokoll `custom_instance`,
+  Export/Import beim System. Oberfläche: Zeile in der Landschaft (nicht auswählbar),
+  `CustomInstanceDrawer`, Abschnitt auf der Systemseite (`configuration/CustomInstances.tsx`).
+  Mock: `MockUnit`, `MockHost.units`, `MockLandscape._unit`; `oslo-server --mock` gibt
+  `sapapp1` `scc_daemon.service` und Container `demo-web`. Nicht in Massenoperationen, Vorlagen,
+  Einplanungen (später).
 - **Bezeichnung einer Instanz** ist `SID/NR`; gibt es SID/NR auf mehreren Hosts, kommt der
   Instanz-Hostname dazu (`Instance.label`, Zählung per `column_property`).
 - **Version des Host Agents** kommt aus `ExecuteOperation` `versioninfo` (synchron,
@@ -662,6 +682,8 @@ Wichtige Entwurfsentscheidungen:
 - Hosts in Pools, Stufe eines Hosts und `OSLO_STAGE`/`OSLO_POOL` testet
   `tests/test_host_pools.py` (Fixtures von `test_mass.py`; die simulierte Operation
   `OSLO_TEST` gibt beide als letzte Argumente aus).
+- Dienste und Container testet `tests/test_custom_instances.py` (Fixtures von `test_mass.py`;
+  das echte `oslo_unit.sh` mit Platzhaltern für `systemctl`/`docker` über `OSLO_TEST_PATH`).
 - Datenbanken in Systemen und den Content Server testet `tests/test_databases.py` (Fixtures von
   `test_mass.py`).
 - Import und Export testet `tests/test_transfer.py` (Import in ein zweites, leeres OSLO gegen

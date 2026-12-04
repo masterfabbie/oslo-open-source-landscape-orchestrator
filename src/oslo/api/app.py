@@ -48,8 +48,18 @@ from ..catalog import (
     bundle_overrides,
     has_role_value,
 )
+from ..clients import SoapError
 from ..connections import ClientFactory
-from ..crypto import SecretBox
+from ..crypto import SecretBox, SecretError
+from ..custominstances import (
+    CustomInstanceBusyError,
+    CustomInstanceError,
+    CustomInstanceValues,
+    UnitError,
+    allowed_units,
+    delete_custom_instance,
+    save_custom_instance,
+)
 from ..customops import (
     CustomOperationError,
     ParameterError,
@@ -67,6 +77,7 @@ from ..models import (
     Activity,
     ApiToken,
     ConfigChange,
+    CustomInstance,
     CustomOperation,
     Database,
     Host,
@@ -98,7 +109,7 @@ from ..permissions import required_role
 from ..pools import UnknownPoolError, assign_host_pool, assign_pool
 from ..schedules import ScheduleError, Scheduler, save_schedule
 from ..settings import Settings
-from ..status import refresh_system
+from ..status import refresh_custom_instances, refresh_system
 from ..systems import (
     SystemChangeError,
     assign_databases,
@@ -140,6 +151,7 @@ from ..web.i18n import LANGUAGE_COOKIE, all_texts, pick_language
 from .schemas import (
     ActivityDetail,
     ActivityOut,
+    AllowedUnitOut,
     AttentionExceptionsIn,
     AttentionRulesIn,
     BuildingBlocksOut,
@@ -151,6 +163,9 @@ from .schemas import (
     ConfigChangeOut,
     ConfigLogSettings,
     Credentials,
+    CustomInstanceIn,
+    CustomInstanceListOut,
+    CustomInstanceOut,
     CustomOperationIn,
     CustomOperationOut,
     DatabaseIds,
@@ -559,6 +574,10 @@ def create_app(
             raise HTTPException(
                 status.HTTP_502_BAD_GATEWAY, f"Host agent could not be queried: {exc}"
             ) from exc
+        customs = list(
+            await session.scalars(select(CustomInstance).where(CustomInstance.host_id == host_id))
+        )
+        result.warnings += await refresh_custom_instances(customs, clients)
         await session.commit()
         return result
 
@@ -985,6 +1004,145 @@ def create_app(
         """Start, stop or restart a whole system in the order of the start priorities."""
         kind = OperationKind(operation.upper())
         return await submit(runner.submit_system(session, system_id, kind, timeout, user.username))
+
+    # --- custom instances (services and containers) -----------------------------------
+
+    def unit_instance_out(custom: CustomInstance) -> dict[str, object]:
+        data = CustomInstanceOut.model_validate(custom).model_dump()
+        data["host_name"] = custom.host.name
+        data["system_name"] = custom.system.name if custom.system else None
+        return data
+
+    async def load_unit_instance(session: AsyncSession, custom_id: int) -> CustomInstance:
+        custom = await session.scalar(
+            select(CustomInstance)
+            .where(CustomInstance.id == custom_id)
+            .options(selectinload(CustomInstance.system))
+        )
+        if custom is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Custom instance not found")
+        return custom
+
+    async def save_unit_instance(
+        session: AsyncSession, body: CustomInstanceIn, current: CustomInstance | None
+    ) -> dict[str, object]:
+        values = CustomInstanceValues(
+            name=body.name,
+            host_id=body.host_id,
+            kind=body.kind,
+            target=body.target,
+            role=body.role,
+            start_priority=body.start_priority,
+            description=body.description,
+            system_id=body.system_id,
+        )
+        try:
+            custom = await save_custom_instance(session, values, current)
+        except CustomInstanceError as exc:
+            await session.rollback()
+            raise HTTPException(422, str(exc)) from exc
+        except CustomInstanceBusyError as exc:
+            await session.rollback()
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        await session.commit()
+        if custom.status_checked_at is None:
+            # New or moved to another unit: read its status once; a warning only leaves it
+            # UNKNOWN (e.g. not yet allowed on the host).
+            await refresh_custom_instances([custom], clients)
+            await session.commit()
+        return unit_instance_out(await load_unit_instance(session, custom.id))
+
+    @api.get("/custom-instances", response_model=list[CustomInstanceListOut])
+    async def list_custom_instances(
+        session: Session, system_id: int | None = None, host_id: int | None = None
+    ) -> list[dict[str, object]]:
+        """Services and containers defined as custom instances."""
+        query = (
+            select(CustomInstance)
+            .options(selectinload(CustomInstance.system))
+            .order_by(func.lower(CustomInstance.name))
+        )
+        if system_id is not None:
+            query = query.where(CustomInstance.system_id == system_id)
+        if host_id is not None:
+            query = query.where(CustomInstance.host_id == host_id)
+        return [unit_instance_out(custom) for custom in await session.scalars(query)]
+
+    @api.post(
+        "/custom-instances",
+        response_model=CustomInstanceListOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_custom_instance(
+        body: CustomInstanceIn, session: Session
+    ) -> dict[str, object]:
+        return await save_unit_instance(session, body, None)
+
+    @api.get("/custom-instances/{custom_id}", response_model=CustomInstanceListOut)
+    async def get_custom_instance(custom_id: int, session: Session) -> dict[str, object]:
+        return unit_instance_out(await load_unit_instance(session, custom_id))
+
+    @api.put("/custom-instances/{custom_id}", response_model=CustomInstanceListOut)
+    async def update_custom_instance(
+        custom_id: int, body: CustomInstanceIn, session: Session
+    ) -> dict[str, object]:
+        return await save_unit_instance(session, body, await load_unit_instance(session, custom_id))
+
+    @api.delete("/custom-instances/{custom_id}", status_code=status.HTTP_204_NO_CONTENT)
+    async def delete_custom_instance_route(custom_id: int, session: Session) -> Response:
+        try:
+            await delete_custom_instance(session, await load_unit_instance(session, custom_id))
+        except CustomInstanceBusyError as exc:
+            await session.rollback()
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        await session.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @api.post(
+        "/custom-instances/{custom_id}/{operation}",
+        response_model=ActivityOut,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def operate_custom_instance(
+        custom_id: int,
+        operation: SystemOperationName,
+        session: Session,
+        user: CurrentUser,
+        timeout: Timeout = DEFAULT_TIMEOUT_SECONDS,
+    ) -> Activity:
+        """Start, stop or restart a service or container through oslo_unit."""
+        kind = OperationKind(operation.upper())
+        return await submit(
+            runner.submit_custom_instance(session, custom_id, kind, timeout, user.username)
+        )
+
+    @api.get("/hosts/{host_id}/allowed-units", response_model=list[AllowedUnitOut])
+    async def list_allowed_units(host_id: int, session: Session) -> list[dict[str, object]]:
+        """Services and containers the host allows OSLO to manage (oslo/allowed_units),
+        read now through oslo_unit."""
+        host = await session.get(Host, host_id)
+        if host is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Host not found")
+        try:
+            async with clients.hostagent(host) as agent:
+                found = await allowed_units(agent)
+        except (SoapError, SecretError, UnitError) as exc:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+        defined = {
+            (c.kind, c.target): c.id
+            for c in await session.scalars(
+                select(CustomInstance).where(CustomInstance.host_id == host_id)
+            )
+        }
+        return [
+            {
+                "kind": unit.kind,
+                "target": unit.target,
+                "status": unit.status,
+                "custom_instance_id": defined.get((unit.kind, unit.target)),
+            }
+            for unit in found
+        ]
 
     @api.get("/activities", response_model=list[ActivityOut])
     async def list_activities(

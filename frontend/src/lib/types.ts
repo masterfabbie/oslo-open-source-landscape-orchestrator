@@ -39,6 +39,24 @@ export interface SystemRow {
   instances: InstanceRow[];
   // Databases that are no instances (e.g. MaxDB of a content server); shown, not operated.
   databases?: DatabaseRow[];
+  // Services and containers (custom instances), started and stopped with the system.
+  custom_instances?: CustomInstanceRow[];
+}
+
+export interface CustomInstanceRow {
+  id: number;
+  label: string;
+  name: string;
+  kind: "service" | "container";
+  target: string;
+  host: { id: number; name: string };
+  role: "database" | "central" | "application";
+  start_priority: string | null;
+  description: string | null;
+  system_id: number | null;
+  status: string; // colour like instances
+  unit_status: string | null; // running, stopped, starting, stopping, failed
+  status_checked_at: string | null;
 }
 
 export interface DatabaseRow {

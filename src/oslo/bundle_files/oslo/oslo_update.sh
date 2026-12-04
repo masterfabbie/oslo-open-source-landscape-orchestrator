@@ -90,7 +90,7 @@ for old in "$OPS"/oslo_*.conf "$OPS"/oslo/*; do
     [ -e "$old" ] || continue
     name=${old#"$OPS/"}
     case "$name" in
-        *.new | oslo/bundle_key.pem | oslo/oslo.cfg) continue ;;
+        *.new | oslo/bundle_key.pem | oslo/oslo.cfg | oslo/allowed_units) continue ;;
     esac
     [ -e "$tmp/new/$name" ] || rm -f "$old"
 done

@@ -259,6 +259,10 @@ class System(Base):
         back_populates="system", order_by="Instance.number"
     )
     # Other systems that must run for this one, e.g. a shared database system.
+    # Services and containers defined by hand (CustomInstance), started with the system.
+    custom_instances: Mapped[list[CustomInstance]] = relationship(
+        back_populates="system", order_by="CustomInstance.name", lazy="selectin"
+    )
     # Databases that are not instances (e.g. MaxDB of a content server), shown with the system.
     databases: Mapped[list[Database]] = relationship(
         back_populates="system", order_by="Database.name", lazy="selectin"
@@ -434,6 +438,66 @@ DATABASE_COLORS = {
     "INSERVICE": "YELLOW",
     "ERROR": "RED",
 }
+
+
+# Kinds of custom instances and the status colour of what oslo_unit reports.
+CUSTOM_KINDS = ("service", "container")
+UNIT_COLORS = {
+    "running": "GREEN",
+    "stopped": "GRAY",
+    "starting": "YELLOW",
+    "stopping": "YELLOW",
+    "failed": "RED",
+}
+
+
+class CustomInstance(Base):
+    """A service or container defined by hand on a host (like a custom instance in LaMa),
+    e.g. a systemd unit "scc_daemon.service" or a Docker container. OSLO starts, stops and
+    reads it through the OSLO operations bundle (oslo_unit), only if the host allows it in
+    oslo/allowed_units. Part of at most one system; started and stopped with it by role."""
+
+    __tablename__ = "custom_instances"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    host_id: Mapped[int] = mapped_column(ForeignKey("hosts.id", ondelete="CASCADE"), index=True)
+    system_id: Mapped[int | None] = mapped_column(
+        ForeignKey("systems.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))  # CUSTOM_KINDS
+    # Unit name ("scc_daemon.service") or container name.
+    target: Mapped[str] = mapped_column(String(255))
+    # Order in system operations like instances: database, central or application.
+    role_name: Mapped[str] = mapped_column(String(16), default="application")
+    start_priority: Mapped[str | None] = mapped_column(String(16))
+    description: Mapped[str | None] = mapped_column(Text)
+    # Status colour like instances; unit_status what oslo_unit reported (running, failed …).
+    last_status: Mapped[str] = mapped_column(String(16), default=STATUS_UNKNOWN)
+    unit_status: Mapped[str | None] = mapped_column(String(255))
+    status_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    host: Mapped[Host] = relationship(lazy="selectin")
+    system: Mapped[System | None] = relationship(back_populates="custom_instances")
+
+    @property
+    def label(self) -> str:
+        return self.name
+
+    @property
+    def role(self) -> Role:
+        return Role(self.role_name)
+
+    @property
+    def is_agent(self) -> bool:
+        return False
+
+    @property
+    def priority(self) -> float:
+        try:
+            return float(self.start_priority or "")
+        except ValueError:
+            return float("inf")
 
 
 class Database(Base):

@@ -916,6 +916,24 @@ Instanz, SID, Typ, Host und Instanz-Hostnamen (alle Wörter müssen passen, z. B
 Einträge. Ausgewählte bleiben ausgewählt, auch wenn die Suche sie ausblendet. „System anlegen“
 bietet auch nicht zugeordnete Datenbanken an (z. B. die MaxDB eines Content Servers).
 
+**Dienste und Container (eigene Instanzen)**, angelehnt an „Custom Instances“ in LaMa: ein
+systemd-Dienst (z. B. `scc_daemon.service` eines Cloud Connectors) oder ein Docker-Container auf
+einem Host. Angelegt werden sie auf der Seite eines Systems unter „Dienste und Container“: Host
+wählen, dann aus der Liste „Am Host erlaubt“ übernehmen (oder Namen eintragen), Name, Rolle
+(Datenbank, zentrale Dienste, Anwendungsserver) und Startpriorität. OSLO bedient sie über die
+Operation `oslo_unit` der OSLO-Operationen (Bündel ab dieser Version): `start`, `stop`,
+`status` und `list`, als root über `systemctl` bzw. `docker`. **Der Host entscheidet:** Nur was
+in `operations.d/oslo/allowed_units` steht (eine Zeile je Eintrag, `service <Unit>` oder
+`container <Name>`), wird angefasst; die Datei gehört dem Host, das Erstinstallationspaket legt
+sie leer an, Updates des Bündels lassen sie stehen. Dienste und Container starten und stoppen
+mit dem System nach Rolle und Startpriorität wie Instanzen, zählen für den Systemstatus
+(läuft → grün, gestoppt → grau, startet/stoppt → gelb, Fehler → rot) und lassen sich in der
+Detailleiste einzeln starten, stoppen und neu starten (Aktivität mit Ziel „Dienst oder
+Container“, sperrt das System). Ihr Status kommt aus „Status aktualisieren“, der Discovery des
+Hosts und beim Anlegen. Export und Import nehmen sie mit dem System mit. Annahmen:
+`systemctl is-active` und `docker inspect` liefern die Zustände wie in `oslo_unit.sh`
+beschrieben; Massenoperationen, Vorlagen und Einplanungen kennen sie noch nicht.
+
 **Content Server** (Feature `CONTENTSERVER`) haben einen eigenen Instanztyp („Content Server“,
 auch im Filter „Instanztyp“); für die Reihenfolge zählen sie als Anwendungsserver.
 
@@ -938,6 +956,8 @@ lässt es sich nicht ändern.
 Einschränkungen:
 
 - Keine Anmeldung über LDAP oder SSO, nur lokale Benutzer.
+- Dienste und Container (eigene Instanzen) nur über systemd und Docker, nur auf UNIX-Hosts mit
+  aktuellen OSLO-Operationen; nicht in Massenoperationen, Vorlagen und Einplanungen.
 - Das Konfigurationsprotokoll erfasst nur Änderungen im Namen eines Benutzers (Oberfläche, API, Import), keine An- und Abmeldungen und keine eigenen Einstellungen (Darstellung, Favoriten, API-Tokens). Änderungen an Vorlagenschritten und Parametern eigener Operationen stehen nur als „geändert“ darin, ohne Einzelheiten.
 - Das Cookie wird nur mit dem Attribut `Secure` gesetzt, wenn der Server die Anfrage als
   HTTPS sieht. Hinter einem Reverse-Proxy muss dieser das Protokoll weiterreichen.

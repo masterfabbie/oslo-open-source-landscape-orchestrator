@@ -42,6 +42,7 @@ from .clients.hostagent import FAULT_TIMEOUT, OperationFault, OperationResult
 from .clients.sapcontrol import StateColor
 from .connections import ClientFactory
 from .crypto import SecretError
+from .custominstances import UnitError, unit_status
 from .customspec import CustomSpec, host_arguments, instance_arguments, spec_applies
 from .dependencies import SystemPlan, dependency_closure, load_graph, plan
 from .discovery import DiscoveryError, discover_host, instance_status
@@ -49,6 +50,7 @@ from .models import (
     STATUS_UNKNOWN,
     Activity,
     ActivityLogEntry,
+    CustomInstance,
     Host,
     Instance,
     System,
@@ -56,10 +58,14 @@ from .models import (
     activity_systems,
 )
 from .roles import Role
-from .status import refresh_databases
+from .status import refresh_custom_instances, refresh_databases
 from .templatespec import StepSpec, TemplateSpec
 
 logger = logging.getLogger(__name__)
+
+# What a system operation starts and stops: instances and custom instances (services,
+# containers); both have label, role, priority, host and last_status.
+Member = Instance | CustomInstance
 
 _LEVELS = {"error": "ERROR", "warning": "WARNING"}
 _BUILT_IN_INSTANCE_OPERATIONS = ("START", "STOP", "RESTART")
@@ -90,6 +96,8 @@ class TargetType(StrEnum):
     MASS = "MASS"
     # An operation template with fixed targets or several selected targets.
     TEMPLATE = "TEMPLATE"
+    # A service or container (CustomInstance, id in options); locks its system.
+    CUSTOM_INSTANCE = "CUSTOM_INSTANCE"
 
 
 # The activity a task works for; also set in the tasks of asyncio.gather within it.
@@ -328,6 +336,33 @@ class OperationRunner:
             system_plan.involved,
             requested_by,
             parent_id=parent_id,
+        )
+
+    async def submit_custom_instance(
+        self,
+        session: AsyncSession,
+        custom_id: int,
+        kind: OperationKind,
+        timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+        requested_by: str | None = None,
+    ) -> Activity:
+        """Start, stop or restart a service or container of a system on its own."""
+        custom = await session.get(CustomInstance, custom_id)
+        if custom is None:
+            raise TargetNotFoundError("Custom instance not found")
+        if custom.system_id is None:
+            raise NotAssignedError(f"{custom.label} is not assigned to a system")
+        return await self._submit(
+            session,
+            kind,
+            TargetType.CUSTOM_INSTANCE,
+            custom.label,
+            custom.system_id,
+            None,
+            timeout_seconds,
+            {custom.system_id},
+            requested_by,
+            options=json.dumps({"custom_instance_id": custom.id}),
         )
 
     @staticmethod
@@ -791,8 +826,10 @@ class OperationRunner:
         keep showing them as running until the next discovery. Hosts that cannot be
         queried are skipped.
         """
-        if activity.target_type == TargetType.HOST or activity.kind == OperationKind.TEMPLATE:
-            return  # a discovery has just read the databases; template steps do it each
+        if activity.target_type in (TargetType.HOST, TargetType.CUSTOM_INSTANCE):
+            return  # a discovery has just read the databases; a service touches none
+        if activity.kind == OperationKind.TEMPLATE:
+            return  # template steps do it each
         query = select(Instance).options(selectinload(Instance.host))
         if activity.instance_id is not None:
             query = query.where(Instance.id == activity.instance_id)
@@ -1122,7 +1159,16 @@ class OperationRunner:
             OperationKind.STOP: (False,),
             OperationKind.RESTART: (False, True),
         }[kind]
-        if activity.target_type == TargetType.INSTANCE:
+        if activity.target_type == TargetType.CUSTOM_INSTANCE:
+            custom_id = json.loads(activity.options or "{}").get("custom_instance_id")
+            custom = await session.get(CustomInstance, custom_id) if custom_id else None
+            if custom is None:
+                raise OperationFailedError("The custom instance no longer exists")
+            if custom.system_id is None:
+                raise OperationFailedError("The custom instance is no longer assigned to a system")
+            for start in phases:
+                await self._instance_phase(session, activity, custom, start)
+        elif activity.target_type == TargetType.INSTANCE:
             instance = await session.scalar(
                 select(Instance)
                 .where(Instance.id == activity.instance_id)
@@ -1689,11 +1735,24 @@ class OperationRunner:
         for warning in result.warnings:
             session.add(self._entry(activity, "WARNING", warning))
         await session.commit()
+        customs = list(
+            await session.scalars(select(CustomInstance).where(CustomInstance.host_id == host.id))
+        )
+        if customs:
+            for warning in await refresh_custom_instances(customs, self._clients):
+                session.add(self._entry(activity, "WARNING", warning))
+            await self._log(
+                session,
+                activity,
+                "Custom instances: "
+                + ", ".join(f"{c.label}:{c.unit_status or c.last_status}" for c in customs),
+            )
 
     @staticmethod
     async def _instances_by_system(
         session: AsyncSession, system_ids: set[int]
-    ) -> dict[int, list[Instance]]:
+    ) -> dict[int, list[Member]]:
+        """Instances and custom instances that are started and stopped with each system."""
         rows = await session.scalars(
             select(Instance)
             .where(Instance.system_id.in_(system_ids))
@@ -1703,11 +1762,16 @@ class OperationRunner:
                 selectinload(Instance.system),
             )
         )
-        grouped: dict[int, list[Instance]] = {system_id: [] for system_id in system_ids}
+        grouped: dict[int, list[Member]] = {system_id: [] for system_id in system_ids}
         for instance in rows:
             # Diagnostics agents belong to the system but are not started or stopped with it.
             if instance.system_id is not None and not instance.is_agent:
                 grouped[instance.system_id].append(instance)
+        for custom in await session.scalars(
+            select(CustomInstance).where(CustomInstance.system_id.in_(system_ids))
+        ):
+            if custom.system_id is not None:
+                grouped[custom.system_id].append(custom)
         for instances in grouped.values():
             instances.sort(key=lambda instance: instance.priority)
         return grouped
@@ -1718,15 +1782,15 @@ class OperationRunner:
     # --- single instance ----------------------------------------------------------------
 
     async def _instance_phase(
-        self, session: AsyncSession, activity: Activity, instance: Instance, start: bool
+        self, session: AsyncSession, activity: Activity, instance: Member, start: bool
     ) -> None:
         target = StateColor.GREEN.name if start else StateColor.GRAY.name
-        await self._request_via_hostagent(session, activity, instance, start)
+        await self._request(session, activity, instance, start)
 
         deadline = self._clock() + activity.timeout_seconds
         last: str | None = None
         while True:
-            status = await self._read_instance_status(instance)
+            status = await self._read_status(instance)
             if status != last:
                 last = status
                 instance.last_status = status
@@ -1874,6 +1938,57 @@ class OperationRunner:
         session.add(self._entry(activity, "ERROR", message, event="op_failed", subject=subject))
         await session.commit()
 
+    async def _read_status(self, member: Member) -> str:
+        if isinstance(member, CustomInstance):
+            return await self._read_unit_status(member)
+        return await self._read_instance_status(member)
+
+    async def _read_unit_status(self, custom: CustomInstance) -> str:
+        """Status of a service or container from oslo_unit; UNKNOWN while the host agent
+        cannot be reached."""
+        try:
+            async with self._clients.hostagent(custom.host) as agent:
+                status = await unit_status(agent, "status", custom, sleep=self._pause)
+        except SoapConnectionError:
+            return STATUS_UNKNOWN
+        except (SoapFaultError, UnitError) as exc:
+            raise OperationFailedError(f"{custom.label} on {custom.host.name}: {exc}") from exc
+        custom.unit_status = status.status
+        return status.color
+
+    async def _request(
+        self, session: AsyncSession, activity: Activity, member: Member, start: bool
+    ) -> None:
+        if isinstance(member, CustomInstance):
+            await self._request_unit(session, activity, member, start)
+        else:
+            await self._request_via_hostagent(session, activity, member, start)
+
+    async def _request_unit(
+        self, session: AsyncSession, activity: Activity, custom: CustomInstance, start: bool
+    ) -> None:
+        verb, action = ("Start", "start") if start else ("Stop", "stop")
+        host = custom.host
+        try:
+            async with self._clients.hostagent(host) as agent:
+                status = await unit_status(agent, action, custom, sleep=self._pause)
+        except SoapConnectionError as exc:
+            raise OperationFailedError(
+                f"{verb} of {custom.label}: the host agent of {host.name} could not be "
+                f"reached ({exc})"
+            ) from exc
+        except (SoapFaultError, UnitError) as exc:
+            raise OperationFailedError(f"{verb} of {custom.label} on {host.name}: {exc}") from exc
+        custom.unit_status = status.status
+        await self._log(
+            session,
+            activity,
+            f"{verb} of {custom.label} ({custom.kind} {custom.target}) requested via host agent "
+            f"of {host.name}: {status.status}",
+            event="request_start" if start else "request_stop",
+            subject=custom.label,
+        )
+
     async def _read_instance_status(self, instance: Instance) -> str:
         """Status from sapstartsrv; UNKNOWN while it cannot be reached."""
         try:
@@ -1889,7 +2004,7 @@ class OperationRunner:
     # --- whole system -------------------------------------------------------------------
 
     @staticmethod
-    def _phases(instances: list[Instance], start: bool) -> list[list[list[list[Instance]]]]:
+    def _phases(instances: list[Member], start: bool) -> list[list[list[list[Member]]]]:
         """Phases of a system operation; each phase is a list of tracks run in parallel.
 
         A track is a list of priority groups handled one after another. Database and central
@@ -1901,8 +2016,8 @@ class OperationRunner:
         Within a track the start priority orders the groups (ascending for a start).
         """
 
-        def track(role: Role) -> list[list[Instance]]:
-            levels: dict[float, list[Instance]] = {}
+        def track(role: Role) -> list[list[Member]]:
+            levels: dict[float, list[Member]] = {}
             for instance in instances:
                 if instance.role is role:
                     levels.setdefault(instance.priority, []).append(instance)
@@ -1919,7 +2034,7 @@ class OperationRunner:
         session: AsyncSession,
         activity: Activity,
         name: str,
-        instances: list[Instance],
+        instances: list[Member],
         start: bool,
     ) -> None:
         """Start or stop all instances of one system through their host agents.
@@ -1944,7 +2059,7 @@ class OperationRunner:
             event="status",
             data=self._status_map(instances, statuses),
         )
-        if all(statuses[i.id] == target for i in instances):
+        if all(statuses[i] == target for i in instances):
             state = "running" if start else "stopped"
             await self._log(session, activity, f"System {name} is already {state}")
             return
@@ -1958,12 +2073,10 @@ class OperationRunner:
                         group = track[positions[index]]
                         if not requested[index]:
                             for instance in group:
-                                if statuses[instance.id] != target:
-                                    await self._request_via_hostagent(
-                                        session, activity, instance, start
-                                    )
+                                if statuses[instance] != target:
+                                    await self._request(session, activity, instance, start)
                             requested[index] = True
-                        if not all(statuses[i.id] == target for i in group):
+                        if not all(statuses[i] == target for i in group):
                             break
                         positions[index] += 1
                         requested[index] = False
@@ -2011,21 +2124,26 @@ class OperationRunner:
             subject=label,
         )
 
-    async def _read_statuses(self, instances: list[Instance]) -> dict[int, str]:
-        return {instance.id: await self._read_instance_status(instance) for instance in instances}
+    async def _read_statuses(self, instances: list[Member]) -> dict[Member, str]:
+        return {instance: await self._read_status(instance) for instance in instances}
 
     @staticmethod
-    def _status_map(instances: list[Instance], statuses: dict[int, str]) -> dict[str, str]:
-        return {i.label: statuses[i.id] for i in instances}
+    def _status_map(instances: list[Member], statuses: dict[Member, str]) -> dict[str, str]:
+        return {i.label: statuses[i] for i in instances}
 
     @staticmethod
-    def _summary(instances: list[Instance], statuses: dict[int, str]) -> str:
-        ordered = sorted(instances, key=lambda instance: (instance.sid.name, instance.number))
-        return " ".join(f"{i.label}:{statuses[i.id]}" for i in ordered)
+    def _summary(instances: list[Member], statuses: dict[Member, str]) -> str:
+        def key(member: Member) -> tuple[int, str, str]:
+            if isinstance(member, CustomInstance):
+                return (1, member.name.lower(), "")
+            return (0, member.sid.name, member.number)
+
+        ordered = sorted(instances, key=key)
+        return " ".join(f"{i.label}:{statuses[i]}" for i in ordered)
 
     @staticmethod
-    def _store_statuses(instances: list[Instance], statuses: dict[int, str]) -> None:
+    def _store_statuses(instances: list[Member], statuses: dict[Member, str]) -> None:
         now = _now()
         for instance in instances:
-            instance.last_status = statuses[instance.id]
+            instance.last_status = statuses[instance]
             instance.status_checked_at = now

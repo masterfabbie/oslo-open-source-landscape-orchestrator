@@ -50,7 +50,7 @@ VERSION_PATTERN = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,31}$")
 # The same rule as in oslo_update.sh: only names of OSLO.
 _MEMBER = re.compile(r"^(oslo_[A-Za-z0-9_-]+\.conf|oslo|oslo/[A-Za-z0-9_.-]+)$")
 # Not part of a bundle: they come with the bootstrap package and stay on updates.
-HOST_ONLY = ("oslo/bundle_key.pem", "oslo/oslo.cfg")
+HOST_ONLY = ("oslo/bundle_key.pem", "oslo/oslo.cfg", "oslo/allowed_units")
 _OUTPUT = re.compile(r"oslo_bundle (version|integrity|installed)=(\S+)")
 # Name of the operating system from /etc/os-release (may contain spaces).
 _OS_OUTPUT = re.compile(r"oslo_host os=(.+?)\s*$")
@@ -397,6 +397,10 @@ sh "$tmp/oslo/oslo_update.sh" --local "$HERE/payload.tar.gz" "$HERE/payload.sig"
     "$HERE/bundle_key.pem" "$OPS"
 install -m 644 "$HERE/bundle_key.pem" "$OPS/oslo/bundle_key.pem"
 install -m 644 "$HERE/oslo.cfg" "$OPS/oslo/oslo.cfg"
+# Services and containers OSLO may start and stop (custom instances); kept on updates.
+[ -e "$OPS/oslo/allowed_units" ] || printf '%s\n' \
+    "# Services and containers OSLO may start, stop and read, one per line:" \
+    "# service scc_daemon.service" "# container my-container" > "$OPS/oslo/allowed_units"
 echo "Installed. Check it with:"
 echo "  /usr/sap/hostctrl/exe/saphostctrl -function ExecuteOperation -name oslo_version"
 """

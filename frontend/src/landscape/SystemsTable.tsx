@@ -3,7 +3,7 @@
 // that is closed at first. Systems or instances can be selected.
 
 import { Fragment, useEffect, useState } from "react";
-import type { DatabaseRow, InstanceRow, SystemRow, TargetType } from "../lib/types";
+import type { CustomInstanceRow, DatabaseRow, InstanceRow, SystemRow, TargetType } from "../lib/types";
 import type { Selection } from "./selection";
 import { StatusBadge, StatusDot, useApp } from "./ui";
 
@@ -15,9 +15,11 @@ interface Props {
   onOpen: (id: number) => void;
   onOpenInstance: (id: number) => void;
   onOpenDatabase?: (id: number) => void;
+  onOpenCustom?: (id: number) => void;
   openId: number | null;
   openInstanceId: number | null;
   openDatabaseId?: number | null;
+  openCustomId?: number | null;
 }
 
 const OPEN_KEY = "lo.landscape.open";
@@ -39,6 +41,8 @@ export function SystemsTable({
   onOpenInstance,
   onOpenDatabase,
   openDatabaseId,
+  onOpenCustom,
+  openCustomId,
   openId,
   openInstanceId,
 }: Props) {
@@ -145,6 +149,9 @@ export function SystemsTable({
                     {(system.databases ?? []).map((d) => (
                       <StatusDot key={`db${d.id}`} status={d.status} />
                     ))}
+                    {(system.custom_instances ?? []).map((c) => (
+                      <StatusDot key={`ci${c.id}`} status={c.status} />
+                    ))}
                   </span>
                   <span className="oslo-sub">{hosts.join(", ")}</span>
                 </td>
@@ -250,7 +257,35 @@ export function SystemsTable({
                 };
                 // Databases are not selectable (no operations yet); hidden while the instance
                 // type filter shows only some instances.
-                const databases = instances.length === system.instances.length ? (system.databases ?? []) : [];
+                const complete = instances.length === system.instances.length;
+                const databases = complete ? (system.databases ?? []) : [];
+                // Services and containers: operated from the detail panel, not selectable.
+                const customs = complete ? (system.custom_instances ?? []) : [];
+                const renderCustom = (custom: CustomInstanceRow) => (
+                  <tr
+                    key={`ci${custom.id}`}
+                    className={`oslo-instance oslo-database${openCustomId === custom.id ? " oslo-current-row" : ""}`}
+                  >
+                    <td className="oslo-check" />
+                    <td className="oslo-indent">
+                      <button type="button" className="oslo-open" onClick={() => onOpenCustom?.(custom.id)}>
+                        {custom.label}
+                      </button>
+                      <span className="oslo-sub">{t(`custom_instance.kind.${custom.kind}`)}</span>
+                    </td>
+                    <td>
+                      <StatusBadge status={custom.status} />
+                    </td>
+                    <td>
+                      <a href={`/hosts/${custom.host.id}`}>{custom.host.name}</a>
+                      <span className="oslo-sub oslo-mono">{custom.target}</span>
+                    </td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                  </tr>
+                );
                 const renderDatabase = (database: DatabaseRow, nested = false) => (
                   <tr
                     key={`db${database.id}`}
@@ -279,6 +314,7 @@ export function SystemsTable({
                   <>
                     {main.map(renderInstance)}
                     {databases.map((d) => renderDatabase(d))}
+                    {customs.map(renderCustom)}
                     {agents.length > 0 && (
                       <tr className="oslo-instance oslo-agent-group">
                         <td />

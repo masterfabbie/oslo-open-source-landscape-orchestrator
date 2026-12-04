@@ -21,7 +21,17 @@ from .clients import SoapError
 from .connections import ClientFactory
 from .crypto import SecretError
 from .discovery import instance_status
-from .models import STATUS_UNKNOWN, Activity, Database, Host, Instance, Pool, System, User
+from .models import (
+    STATUS_UNKNOWN,
+    Activity,
+    CustomInstance,
+    Database,
+    Host,
+    Instance,
+    Pool,
+    System,
+    User,
+)
 from .operations import ACTIVE_STATUSES
 from .roles import instance_type_key
 from .systems import depends_on_sids
@@ -38,6 +48,8 @@ def system_status(system: System) -> str:
     statuses |= {database.color for database in system.databases}
     # Databases of the instances (HANA tenants): a stopped tenant shows while HANA runs.
     statuses |= {d.color for instance in instances for d in instance.databases}
+    # Services and containers count like instances.
+    statuses |= {custom.last_status for custom in system.custom_instances}
     if not statuses:
         return STATUS_UNKNOWN
     if statuses == {"GREEN"}:
@@ -66,6 +78,7 @@ async def all_systems(session: AsyncSession) -> list[System]:
                 selectinload(System.instances).selectinload(Instance.host),
                 selectinload(System.instances).selectinload(Instance.sid),
                 selectinload(System.databases).selectinload(Database.host),
+                selectinload(System.custom_instances),
                 selectinload(System.depends_on),
                 selectinload(System.pool),
             )
@@ -183,6 +196,26 @@ def _operations(catalog: Catalog, user: User) -> list[dict[str, Any]]:
     ]
 
 
+def custom_instance_row(custom: CustomInstance) -> dict[str, Any]:
+    """A service or container (custom instance) as in the landscape."""
+    return {
+        "id": custom.id,
+        "label": custom.label,
+        "name": custom.name,
+        "kind": custom.kind,
+        "target": custom.target,
+        "host": {"id": custom.host.id, "name": custom.host.name},
+        "role": custom.role_name,
+        "start_priority": custom.start_priority,
+        "description": custom.description,
+        "system_id": custom.system_id,
+        "status": custom.last_status,
+        # What oslo_unit reported: running, stopped, starting, stopping, failed.
+        "unit_status": custom.unit_status,
+        "status_checked_at": custom.status_checked_at,
+    }
+
+
 async def landscape_snapshot(session: AsyncSession, catalog: Catalog, user: User) -> dict[str, Any]:
     systems = await all_systems(session)
     hosts = await all_hosts(session)
@@ -229,6 +262,10 @@ async def landscape_snapshot(session: AsyncSession, catalog: Catalog, user: User
                     for i in instances
                 ],
                 "databases": [database_row(d) for d in system.databases],
+                "custom_instances": [
+                    custom_instance_row(c)
+                    for c in sorted(system.custom_instances, key=lambda c: (c.priority, c.label))
+                ],
             }
         )
     host_rows = [
@@ -363,6 +400,10 @@ async def overview_snapshot(session: AsyncSession, catalog: Catalog, user: User)
                 ],
                 "databases": [
                     {"id": d.id, "label": d.label, "status": d.color} for d in s.databases
+                ],
+                "custom_instances": [
+                    {"id": c.id, "label": c.label, "status": c.last_status}
+                    for c in s.custom_instances
                 ],
             }
             for s in systems
