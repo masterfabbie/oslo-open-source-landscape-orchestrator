@@ -476,10 +476,13 @@ class MassOperationIn(BaseModel):
 class SystemCreate(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     description: str | None = Field(default=None, max_length=1000)
-    instance_ids: list[int] = Field(min_length=1, max_length=200)
+    # May be empty: a system of services and containers only, or filled later.
+    instance_ids: list[int] = Field(default=[], max_length=200)
     pool_id: int | None = None
     # Unassigned databases that are no instances, e.g. the MaxDB of a content server.
     database_ids: list[int] = Field(default=[], max_length=200)
+    # Services and containers defined with the system (system_id is ignored).
+    custom_instances: list[CustomInstanceIn] = Field(default=[], max_length=50)
 
 
 Stage = Literal["sandbox", "development", "quality", "preprod", "production"]

@@ -874,6 +874,13 @@ haben. Die Discovery legt keine Systeme an; neue Instanzen sind zunächst nicht 
 3. Weitere Instanzen lassen sich mit **Vorhandenem System zuordnen** einem bestehenden System
    zuordnen.
 
+Ein System lässt sich auch ohne Instanzen anlegen, z. B. für einen Host, auf dem OSLO nichts als
+Instanz kennt: leer (Instanzen und Datenbanken später zuordnen) oder nur mit Diensten und
+Containern, die „System anlegen“ im Abschnitt „Dienste und Container“ gleich mit anlegt (Host,
+„Am Host erlaubt“, Rolle, dann **Zur Liste hinzufügen**). Ist ein Eintrag ungültig, wird nichts
+angelegt. Ein leeres System hat den Status „unbekannt“; Start und Stopp scheitern mit einem
+Hinweis.
+
 Gehören Instanzen einer SID bereits zu genau einem System, schlägt die Liste für neu
 gefundene Instanzen derselben SID dieses System vor. Zugeordnet wird erst per Klick.
 
@@ -918,7 +925,8 @@ bietet auch nicht zugeordnete Datenbanken an (z. B. die MaxDB eines Content Serv
 
 **Dienste und Container (eigene Instanzen)**, angelehnt an „Custom Instances“ in LaMa: ein
 systemd-Dienst (z. B. `scc_daemon.service` eines Cloud Connectors) oder ein Docker-Container auf
-einem Host. Angelegt werden sie auf der Seite eines Systems unter „Dienste und Container“: Host
+einem Host. Angelegt werden sie auf der Seite eines Systems unter „Dienste und Container“ (oder
+gleich beim Anlegen des Systems): Host
 wählen, dann aus der Liste „Am Host erlaubt“ übernehmen (oder Namen eintragen), Name, Rolle
 (Datenbank, zentrale Dienste, Anwendungsserver) und Startpriorität. OSLO bedient sie über die
 Operation `oslo_unit` der OSLO-Operationen (Bündel ab dieser Version): `start`, `stop`,
@@ -1010,7 +1018,7 @@ keine Inventardaten.
 | GET | `/api/systems` | Systeme mit ihren Instanzen und Abhängigkeiten; `?tag=` filtert (mehrfach möglich, ein Treffer reicht) |
 | PUT | `/api/systems/{id}/tags` | Tags eines Systems ersetzen (`{"tags": ["dev", "sla=1"]}`) |
 | POST | `/api/systems/{id}/refresh` | Status aller Instanzen einmal neu lesen; liefert System und Warnungen |
-| POST | `/api/systems` | System aus nicht zugeordneten Instanzen anlegen (`{"name": "...", "instance_ids": [ids], "pool_id": id, "description": "..."}`) |
+| POST | `/api/systems` | System anlegen, aus nicht zugeordneten Instanzen oder leer (`{"name": "...", "instance_ids": [ids], "database_ids": [ids], "pool_id": id, "description": "...", "custom_instances": [{"name": "...", "host_id": id, "kind": "service", "target": "...", "role": "application"}]}`; alles außer `name` optional, ungültige Dienste lehnen alles ab) |
 | GET | `/api/systems/{id}` | ein System |
 | PATCH | `/api/systems/{id}` | Name, Beschreibung und Stufe ändern (`stage`: `sandbox`, `development`, `quality`, `preprod`, `production` oder `null`; weggelassen: unverändert) |
 | DELETE | `/api/systems/{id}` | System löschen; seine Instanzen werden wieder nicht zugeordnet |

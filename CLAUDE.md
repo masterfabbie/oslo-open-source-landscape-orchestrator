@@ -200,7 +200,11 @@ Wichtige Entwurfsentscheidungen:
   `CustomInstanceDrawer`, Abschnitt auf der Systemseite (`configuration/CustomInstances.tsx`).
   Mock: `MockUnit`, `MockHost.units`, `MockLandscape._unit`; `oslo-server --mock` gibt
   `sapapp1` `scc_daemon.service` und Container `demo-web`. Nicht in Massenoperationen, Vorlagen,
-  Einplanungen (später).
+  Einplanungen (später). Systeme dürfen ohne Instanzen angelegt werden (Wunsch des Eigentümers,
+  2026-12-06: Host, auf dem OSLO nichts als Instanz kennt): `systems._unassigned(allow_none=True)`
+  nur in `create_system`; `SystemCreate.custom_instances` legt Dienste und Container in derselben
+  Transaktion an (Fehler → `SystemChangeError("custom_instance")`, nichts angelegt), Seite „System
+  anlegen“ mit `CustomFields` aus `configuration/CustomInstances.tsx` (ohne eigenes Formular).
 - **Bezeichnung einer Instanz** ist `SID/NR`; gibt es SID/NR auf mehreren Hosts, kommt der
   Instanz-Hostname dazu (`Instance.label`, Zählung per `column_property`).
 - **Version des Host Agents** kommt aus `ExecuteOperation` `versioninfo` (synchron,

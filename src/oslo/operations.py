@@ -1217,8 +1217,8 @@ class OperationRunner:
                     instances = instances_by_system.get(system_id, [])
                     if not instances:
                         raise OperationFailedError(
-                            f"System {names.get(system_id, f'#{system_id}')} has no instances "
-                            "in the inventory that are started or stopped with the system"
+                            f"System {names.get(system_id, f'#{system_id}')} has no instances, "
+                            "services or containers that are started or stopped with the system"
                         )
                     name = names.get(system_id, f"#{system_id}")
                     await self._system_phase(session, activity, name, instances, start)

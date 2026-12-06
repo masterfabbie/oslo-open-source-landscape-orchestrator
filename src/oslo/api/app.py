@@ -677,22 +677,42 @@ def create_app(
 
     @api.post("/systems", response_model=SystemOut, status_code=status.HTTP_201_CREATED)
     async def create_system_route(body: SystemCreate, session: Session) -> System:
-        """Create a system from unassigned instances, which may belong to several SIDs."""
+        """Create a system from unassigned instances, which may belong to several SIDs, and
+        services or containers defined with it. Without any of them the system is empty."""
         created: list[System] = []
+        customs: list[CustomInstance] = []
 
         async def create() -> None:
-            created.append(
-                await create_system(
-                    session,
-                    body.name,
-                    body.instance_ids,
-                    pool_id=body.pool_id,
-                    description=body.description,
-                    database_ids=body.database_ids,
-                )
+            system = await create_system(
+                session,
+                body.name,
+                body.instance_ids,
+                pool_id=body.pool_id,
+                description=body.description,
+                database_ids=body.database_ids,
             )
+            created.append(system)
+            for item in body.custom_instances:
+                values = CustomInstanceValues(
+                    name=item.name,
+                    host_id=item.host_id,
+                    kind=item.kind,
+                    target=item.target,
+                    role=item.role,
+                    start_priority=item.start_priority,
+                    description=item.description,
+                    system_id=system.id,
+                )
+                try:
+                    customs.append(await save_custom_instance(session, values))
+                except CustomInstanceError as exc:
+                    raise SystemChangeError("custom_instance", f"{item.name}: {exc}") from exc
 
         await change(session, create())
+        if customs:
+            # Their status, read once as when one is added on its own.
+            await refresh_custom_instances(customs, clients)
+            await session.commit()
         return await load_system(session, created[0].id)
 
     @api.get("/systems/suggestion")

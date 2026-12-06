@@ -201,7 +201,7 @@ export function CustomInstancesSection({ systemId, hosts }: { systemId: number; 
           <h3>{t("custom_instance.add")}</h3>
           <CustomForm
             hosts={hosts}
-            initial={{ name: "", host_id: "", kind: "service", target: "", role: "application", start_priority: "", description: "" }}
+            initial={EMPTY_CUSTOM}
             submit={t("custom_instance.add")}
             pick
             onCancel={() => setAdding(false)}
@@ -240,7 +240,48 @@ function CustomForm({
 }) {
   const { t } = useApp();
   const [values, setValues] = useState<Values>(initial);
-  const set = (change: Partial<Values>) => setValues((current) => ({ ...current, ...change }));
+  return (
+    <ActionForm submit={submit} onSubmit={() => onSubmit(values)}>
+      <CustomFields hosts={hosts} values={values} onChange={setValues} pick={pick} required />
+      <p>
+        <button type="button" className="link" onClick={onCancel}>
+          {t("custom_instance.cancel")}
+        </button>
+      </p>
+    </ActionForm>
+  );
+}
+
+export const EMPTY_CUSTOM: Values = { name: "", host_id: "", kind: "service", target: "", role: "application", start_priority: "", description: "" };
+export type CustomValues = Values;
+
+/** The body of a new service or container for POST /systems (custom_instances). */
+export function customBody(values: Values) {
+  return body(values, null);
+}
+
+/** Whether host, unit or name of a service or container is missing. */
+export function customMissing(values: Values): boolean {
+  return values.host_id === "" || !values.target.trim() || !values.name.trim();
+}
+
+/** The fields of a service or container, without a form of their own (also used inside the
+ * form of a new system). required marks host, unit and name as required for the browser. */
+export function CustomFields({
+  hosts,
+  values,
+  onChange,
+  pick,
+  required,
+}: {
+  hosts: HostInfo[];
+  values: Values;
+  onChange: (values: Values) => void;
+  pick?: boolean;
+  required?: boolean;
+}) {
+  const { t } = useApp();
+  const set = (change: Partial<Values>) => onChange({ ...values, ...change });
   // What the host allows (oslo_unit list), read when a host is chosen.
   const allowed = useQuery({
     queryKey: ["allowed-units", values.host_id],
@@ -250,11 +291,11 @@ function CustomForm({
   });
   const choices = (allowed.data ?? []).filter((u) => u.custom_instance_id === null);
   return (
-    <ActionForm submit={submit} onSubmit={() => onSubmit(values)}>
+    <>
       <div className="oslo-form-grid">
         <label className="oslo-field">
           {t("field.host")}
-          <select value={values.host_id} required onChange={(e) => set({ host_id: e.target.value ? Number(e.target.value) : "" })}>
+          <select value={values.host_id} required={required} onChange={(e) => set({ host_id: e.target.value ? Number(e.target.value) : "" })}>
             <option value="">–</option>
             {hosts.map((h) => (
               <option key={h.id} value={h.id}>
@@ -296,11 +337,11 @@ function CustomForm({
         </label>
         <label className="oslo-field">
           {t("custom_instance.unit")}
-          <input className="oslo-mono" value={values.target} required maxLength={200} onChange={(e) => set({ target: e.target.value })} />
+          <input className="oslo-mono" value={values.target} required={required} maxLength={200} onChange={(e) => set({ target: e.target.value })} />
         </label>
         <label className="oslo-field">
           {t("field.name")}
-          <input value={values.name} required maxLength={64} onChange={(e) => set({ name: e.target.value })} />
+          <input value={values.name} required={required} maxLength={64} onChange={(e) => set({ name: e.target.value })} />
         </label>
         <label className="oslo-field">
           {t("field.role")}
@@ -322,11 +363,6 @@ function CustomForm({
         {t("field.description")}
         <input value={values.description} maxLength={2000} onChange={(e) => set({ description: e.target.value })} />
       </label>
-      <p>
-        <button type="button" className="link" onClick={onCancel}>
-          {t("custom_instance.cancel")}
-        </button>
-      </p>
-    </ActionForm>
+    </>
   );
 }

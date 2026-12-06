@@ -9,7 +9,7 @@ import { matchesWords, selectShown } from "../lib/search";
 import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
-import { CustomInstancesSection } from "./CustomInstances";
+import { CustomFields, CustomInstancesSection, type CustomValues, customBody, customMissing, EMPTY_CUSTOM } from "./CustomInstances";
 import { type DatabaseInfo, type InstanceInfo, type PoolInfo, STAGES, type SidInfo, type SystemInfo } from "./types";
 
 const LIST = "/configuration/systems";
@@ -435,6 +435,9 @@ export function SystemNewPage() {
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const [query, setQuery] = useState("");
   const [chosenDbs, setChosenDbs] = useState<number[]>([]);
+  const [customs, setCustoms] = useState<CustomValues[]>([]);
+  const [draft, setDraft] = useState<CustomValues>(EMPTY_CUSTOM);
+  const [draftError, setDraftError] = useState(false);
   const unassignedDbs = useQuery({
     queryKey: ["databases", "unassigned"],
     queryFn: () => api<DatabaseInfo[]>("/databases?unassigned=true"),
@@ -456,8 +459,6 @@ export function SystemNewPage() {
       <Section>
         {instances.isPending ? (
           <p className="oslo-muted">{t("ui.loading")}</p>
-        ) : !all.length ? (
-          <p>{t("system.create_none")}</p>
         ) : (
           <ActionForm
             submit={t("system.create_title")}
@@ -470,6 +471,7 @@ export function SystemNewPage() {
                   instance_ids: chosen,
                   database_ids: chosenDbs,
                   pool_id: pool === "" ? null : pool,
+                  custom_instances: customs.map(customBody),
                 },
               });
               if (stage) await api(`/systems/${system.id}`, { method: "PATCH", body: { name: system.name, description: system.description, stage } });
@@ -508,6 +510,10 @@ export function SystemNewPage() {
               <StageField value={stage} onChange={setStage} />
             </div>
             <h3>{t("system.choose_instances")}</h3>
+            {!all.length ? (
+              <p className="oslo-muted">{t("system.create_none")}</p>
+            ) : (
+            <>
             <SearchBar
               query={query}
               onQuery={setQuery}
@@ -547,6 +553,8 @@ export function SystemNewPage() {
                 </tbody>
               </table>
             </div>
+            </>
+            )}
             {dbRows.length > 0 && (
               <>
                 <h3>{t("system.choose_databases")}</h3>
@@ -586,6 +594,39 @@ export function SystemNewPage() {
                 </div>
               </>
             )}
+            <h3>{t("custom_instance.title")}</h3>
+            <p className="oslo-muted">{t("system.custom_hint")}</p>
+            {customs.length > 0 && (
+              <ul className="oslo-plain-list">
+                {customs.map((c, index) => (
+                  <li key={index}>
+                    {c.name} <span className="oslo-muted oslo-mono">{c.target}</span>{" "}
+                    <span className="oslo-muted">
+                      {hostName.get(c.host_id as number) ?? ""} · {t(`ui.role.${c.role}`)}
+                    </span>{" "}
+                    <button type="button" className="link" onClick={() => setCustoms(customs.filter((_, i) => i !== index))}>
+                      {t("custom_instance.remove")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <CustomFields hosts={hosts.data ?? []} values={draft} onChange={setDraft} pick />
+            <p>
+              <button
+                type="button"
+                className="oslo-secondary"
+                onClick={() => {
+                  if (customMissing(draft)) return setDraftError(true);
+                  setCustoms([...customs, draft]);
+                  setDraft({ ...EMPTY_CUSTOM, host_id: draft.host_id });
+                  setDraftError(false);
+                }}
+              >
+                {t("system.custom_add")}
+              </button>{" "}
+              {draftError && <span className="oslo-level-error">{t("system.custom_missing")}</span>}
+            </p>
           </ActionForm>
         )}
       </Section>

@@ -364,3 +364,58 @@ async def test_not_changed_while_its_system_is_busy(app, api, units):
     gate.set()
     await app.state.runner.wait(started.json()["id"])
     assert (await api.delete(f"/api/custom-instances/{scc['id']}")).status_code == 204
+
+
+async def test_system_of_services_only(app, api, units):
+    """A host with nothing OSLO knows as an instance: the system is created empty or with
+    its services right away, and starts and stops them."""
+    empty = await api.post("/api/systems", json={"name": "Empty"})
+    assert empty.status_code == 201, empty.text
+    assert empty.json()["instances"] == [] and empty.json()["custom_instances"] == []
+    landscape_rows = (await api.get("/api/landscape")).json()["systems"]
+    assert next(s for s in landscape_rows if s["name"] == "Empty")["status"] == "UNKNOWN"
+    activity = await run(app, api, f"/api/systems/{empty.json()['id']}/start")
+    assert (
+        activity["status"] == "FAILED"
+        and "no instances, services or containers" in (activity["error"])
+    )
+
+    hosts = await host_ids(api)
+    unit = {"host_id": hosts["sapapp1"], "kind": "service", "target": "scc_daemon.service"}
+    wrong = await api.post(
+        "/api/systems",
+        json={"name": "SCC", "custom_instances": [unit | {"name": "SCC", "target": "a b"}]},
+    )
+    assert wrong.status_code == 422 and "SCC: Service or container" in wrong.text
+    # Nothing of it was kept.
+    assert "SCC" not in {s["name"] for s in (await api.get("/api/systems")).json()}
+
+    body = {
+        "name": "SCC",
+        "custom_instances": [
+            unit | {"name": "Connector", "role": "central"},
+            {"host_id": hosts["sapapp1"], "kind": "container", "target": "web", "name": "Web"},
+        ],
+    }
+    created = await api.post("/api/systems", json=body)
+    assert created.status_code == 201, created.text
+    system = created.json()
+    customs = {c["name"]: c for c in system["custom_instances"]}
+    assert set(customs) == {"Connector", "Web"}
+    assert customs["Connector"]["role"] == "central"
+    # Read once when created.
+    assert customs["Web"]["unit_status"] == "stopped"
+
+    activity = await run(app, api, f"/api/systems/{system['id']}/start")
+    assert activity["status"] == "SUCCEEDED", log(activity)
+    messages = log(activity)
+    connector = next(i for i, m in enumerate(messages) if m.startswith("Start of Connector"))
+    web = next(i for i, m in enumerate(messages) if m.startswith("Start of Web"))
+    assert connector < web  # central services before application servers
+    row = next(
+        s for s in (await api.get("/api/landscape")).json()["systems"] if s["id"] == system["id"]
+    )
+    assert row["status"] == "GREEN"
+    activity = await run(app, api, f"/api/systems/{system['id']}/stop")
+    assert activity["status"] == "SUCCEEDED", log(activity)
+    assert not units[0].running and not units[1].running

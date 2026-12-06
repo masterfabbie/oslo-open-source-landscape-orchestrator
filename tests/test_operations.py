@@ -288,8 +288,8 @@ async def test_dependency_without_instances_fails(app, api):
 
     assert activity["status"] == "FAILED"
     assert activity["error"] == (
-        "System HDV has no instances in the inventory that are started or stopped with "
-        "the system"
+        "System HDV has no instances, services or containers that are started or stopped "
+        "with the system"
     )
     assert (await statuses(api))["00"] == "GRAY"
 

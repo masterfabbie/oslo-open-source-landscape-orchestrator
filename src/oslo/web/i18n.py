@@ -103,9 +103,21 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "system.choose_instances": ("Instances of the system", "Instanzen des Systems"),
     "system.create_none": (
-        "There are no unassigned instances. A discovery of a host finds new instances.",
-        "Es gibt keine nicht zugeordneten Instanzen. Die Discovery eines Hosts findet neue "
-        "Instanzen.",
+        "There are no unassigned instances (a discovery of a host finds new ones). The system "
+        "can still be created, with services and containers only or empty.",
+        "Es gibt keine nicht zugeordneten Instanzen (die Discovery eines Hosts findet neue). "
+        "Das System lässt sich trotzdem anlegen, nur mit Diensten und Containern oder leer.",
+    ),
+    "system.custom_add": ("Add to the list", "Zur Liste hinzufügen"),
+    "system.custom_missing": (
+        "Host, service or container and name are needed.",
+        "Host, Dienst oder Container und Name werden gebraucht.",
+    ),
+    "system.custom_hint": (
+        "Created with the system. Started and stopped through the OSLO operations "
+        "(oslo_unit), only what the host lists in oslo/allowed_units.",
+        "Werden mit dem System angelegt. Gestartet und gestoppt über die OSLO-Operationen "
+        "(oslo_unit), nur was der Host in oslo/allowed_units erlaubt.",
     ),
     "system.remove_instance": ("Remove", "Entfernen"),
     "system.remove_instance_confirm": (

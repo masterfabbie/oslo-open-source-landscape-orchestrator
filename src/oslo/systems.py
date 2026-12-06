@@ -123,9 +123,13 @@ async def _check_name(session: AsyncSession, name: str, system_id: int | None = 
     return name
 
 
-async def _unassigned(session: AsyncSession, instance_ids: Iterable[int]) -> list[Instance]:
+async def _unassigned(
+    session: AsyncSession, instance_ids: Iterable[int], *, allow_none: bool = False
+) -> list[Instance]:
     ids = set(instance_ids)
     if not ids:
+        if allow_none:
+            return []
         raise SystemChangeError("no_instances", "Select at least one instance")
     instances = list(
         await session.scalars(
@@ -150,9 +154,10 @@ async def create_system(
     description: str | None = None,
     database_ids: Iterable[int] = (),
 ) -> System:
-    """Create a system from unassigned instances (and databases). The caller commits."""
+    """Create a system from unassigned instances (and databases), or an empty one, e.g. for
+    services and containers only. The caller commits."""
     name = await _check_name(session, name)
-    instances = await _unassigned(session, instance_ids)
+    instances = await _unassigned(session, instance_ids, allow_none=True)
     system = System(
         name=name,
         description=(description or "").strip() or None,
