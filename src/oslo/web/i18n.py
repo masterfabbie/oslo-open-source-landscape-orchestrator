@@ -1431,6 +1431,10 @@ TEXTS: dict[str, tuple[str, str]] = {
         "{running} of {total} instances running",
         "{running} von {total} Instanzen laufen",
     ),
+    "ui.members_running": (
+        "{running} of {total} instances, services and containers running",
+        "{running} von {total} Instanzen, Diensten und Containern laufen",
+    ),
     "ui.recent_activities": ("Last activities", "Letzte Aktivitäten"),
     "ui.no_activities": ("No activities yet.", "Noch keine Aktivitäten."),
     "ui.tab_status": ("Status", "Status"),

@@ -162,9 +162,11 @@ export function SystemDrawer({
   if (!system) return null;
 
   // As the system status: diagnostics agents do not count.
-  const counted = system.instances.filter((i) => !i.agent);
+  // Services and containers count as well.
+  const customs = system.custom_instances ?? [];
+  const counted = [...system.instances.filter((i) => !i.agent), ...customs];
   const running = counted.filter((i) => i.status === "GREEN").length;
-  const hosts = [...new Set(system.instances.map((i) => i.host.name))];
+  const hosts = [...new Set([...system.instances, ...(system.databases ?? []), ...customs].map((i) => i.host.name))];
 
   const refresh = async () => {
     setRefreshing(true);
@@ -183,7 +185,7 @@ export function SystemDrawer({
         <StatusBadge status={system.status} />
       </Header>
       <p className={`oslo-summary-line oslo-tone-${system.status.toLowerCase()}`}>
-        {t("ui.instances_running", { running, total: counted.length })}
+        {t(customs.length ? "ui.members_running" : "ui.instances_running", { running, total: counted.length })}
       </p>
       <dl className="oslo-facts">
         {system.pool && (
@@ -214,7 +216,7 @@ export function SystemDrawer({
         {hasRole(role, "configurator") && <a href={`/configuration/systems/${system.id}`}>{t("action.configure")}</a>}
       </div>
 
-      <h3>{t("ui.instances_in_order")}</h3>
+      {system.instances.length > 0 && <h3>{t("ui.instances_in_order")}</h3>}
       <ul className="oslo-instance-list">
         {system.instances.map((instance) => (
           <li key={instance.id}>

@@ -790,6 +790,11 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
   Systemen. `OSLO_STAGE` kam bei einer Host-Operation nicht an (vermutlich Host ohne Stufe);
   seitdem schreibt `_run_host_operation` die Kontextparameter ins Protokoll („Context
   parameters: …“, ohne `PARAM-*`).
+- **Dienste und Container** (2026-12-06, Host ohne SAP-Instanz): System nur aus einem
+  systemd-Dienst und Docker-Containern angelegt, Status „läuft“ richtig, Neustart eines Containers
+  erfolgreich. Offen: Neustart eines Dienstes, Systemstart und -stopp nach Rolle, nicht erlaubter
+  Eintrag. Hinweis aus dem Test: Hängen Container am Dienst `docker`, braucht er eine frühere
+  Rolle (Datenbank oder zentrale Dienste), sonst stoppt er gleichzeitig mit ihnen.
 - **Operationsvorlagen und Einplanen** (2026-11-21): Eine Vorlage mit festen Zielen (System
   stoppen → eigene Operation auf zwei Hosts als Massenoperation → System starten) lief
   erfolgreich, auch als eingeplante Operation; Zeitplan und Protokoll zeigen die Schritte richtig.
