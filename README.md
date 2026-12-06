@@ -149,9 +149,9 @@ Bestätigt mit einem echten Host, auf dem ein ABAP-System und eine HANA-Datenban
     („Linux 6.4.0-…“); den Namen der Distribution liefert seitdem `oslo_version` aus
     `/etc/os-release`.
 - **Dienste und Container, 2026-12-06** (Host ohne SAP-Instanz, Docker): Ein System nur aus
-  einem systemd-Dienst und fünf Docker-Containern lässt sich anlegen; Status (läuft) und der
-  Neustart eines Containers funktionieren. Offen: Neustart eines systemd-Dienstes, Start und Stopp
-  des ganzen Systems nach Rolle, Ablehnung eines nicht erlaubten Eintrags.
+  einem systemd-Dienst und fünf Docker-Containern lässt sich anlegen; Status (läuft), Neustart
+  eines Containers sowie Stopp und Start eines systemd-Dienstes funktionieren. Offen: Start und
+  Stopp des ganzen Systems nach Rolle, Ablehnung eines nicht erlaubten Eintrags.
   - Bei einer Host-Operation kam `OSLO_STAGE` nicht an; vermutlich hatte der Host selbst keine
     Stufe (bei Host-Operationen zählt nur die des Hosts). Seitdem steht im Protokoll jeder
     eigenen Operation eine Zeile „Context parameters: …“.
