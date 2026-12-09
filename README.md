@@ -415,7 +415,17 @@ als `OSLO_STAGE` und `OSLO_POOL` (siehe Eigene Operationen).
 **Mehrere Hosts auf einmal:** Unter „Host anlegen“ nimmt das Feld „Name“ mehrere Namen durch
 Kommas getrennt (`sapapp1, sapapp2, sapdb1`). Alle bekommen dieselben Einstellungen und
 Zugangsdaten, die Adresse ist jeweils der Name. Angelegt werden alle oder keiner: Existiert
-ein Name schon oder steht er doppelt in der Liste, wird nichts angelegt.
+ein Name schon oder steht er doppelt in der Liste, wird nichts angelegt. Stufe und Pool lassen
+sich gleich beim Anlegen setzen; „Discovery direkt starten“ (standardmäßig an) startet danach
+eine Discovery aller neuen Hosts als Massenoperation und zeigt sie live (bei einem Host geht es
+zu seiner Seite).
+
+**Viele Hosts auf einmal ändern:** Die Liste unter Konfiguration → Hosts hat eine Suche (mehrere
+Namen durch Kommas oder Leerzeichen finden jeden davon) und Filter nach Stufe, Pool (jeweils
+auch „ohne“) und Discovery („noch keine“, „letzte fehlgeschlagen“). Die angezeigten Hosts lassen
+sich mit dem Kästchen im Kopf auswählen; für die Auswahl setzt „Stufe und Pool setzen“ beides
+auf einmal („— unverändert —“ lässt einen Wert, wie er ist), und „Discovery starten“ liest alle
+ausgewählten Hosts als eine Massenoperation aus.
 
 ### Übersicht
 
@@ -1032,8 +1042,9 @@ keine Inventardaten.
 | PUT | `/api/users/{id}/password` | Startpasswort setzen (nur Admin) |
 | GET | `/api/hosts` | Hosts auflisten; `?tag=` filtert |
 | PUT | `/api/hosts/{id}/tags` | Tags eines Hosts ersetzen |
-| POST | `/api/hosts` | Host anlegen |
+| POST | `/api/hosts` | Host anlegen; optional `stage` und `pool_id` |
 | POST | `/api/hosts/batch` | mehrere Hosts mit denselben Einstellungen anlegen (`names`, sonst wie `/api/hosts` ohne `name` und `address`), alle oder keiner; vorhanden: HTTP 409 |
+| POST | `/api/hosts/settings` | Stufe und Pool mehrerer Hosts (`{"host_ids": [1, 2], "stage": "quality", "pool_id": 3}`); weggelassene Felder bleiben, `null` entfernt; alle oder keiner |
 | GET | `/api/hosts/{id}` | Host mit Instanzen und Datenbanken |
 | PATCH | `/api/hosts/{id}` | Verbindungsdaten ändern (Name, Adresse, `hostagent_port`, `https`, `verify_tls`, `verify_hostname`, `sapcontrol_port_offset`); nicht angegebene Felder bleiben, Port 0 heißt Standardport. Während einer Aktivität auf dem Host: HTTP 409 |
 | POST | `/api/hosts/{id}/certificate` | Zertifikat lesen, das der Host Agent zeigt (ungeprüft), mit `trusted_id`, falls es schon vertrauenswürdig ist; nicht erreichbar: HTTP 502 |

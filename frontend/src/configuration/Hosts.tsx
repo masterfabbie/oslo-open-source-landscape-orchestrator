@@ -9,8 +9,9 @@ import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, formatTime, useApp } from "../landscape/ui";
 import { CertificateFacts } from "../lib/certificate";
+import { KEEP, type HostFilters, NO_HOST_FILTERS, filterHosts, settingsBody } from "./hostFilter";
 import { StageField } from "./Systems";
-import type { HostCertificate, HostDetail, HostInfo, PoolInfo } from "./types";
+import { type HostCertificate, type HostDetail, type HostInfo, type PoolInfo, STAGES } from "./types";
 
 const LIST = "/configuration/hosts";
 
@@ -26,58 +27,216 @@ function memory(kb: number | null): string {
 
 export function HostsPage() {
   const { t, language } = useApp();
+  const queries = useQueryClient();
   const { data, isPending } = useQuery({ queryKey: ["hosts"], queryFn: () => api<HostInfo[]>("/hosts") });
   const pools = useQuery({ queryKey: ["pools"], queryFn: () => api<PoolInfo[]>("/pools") });
   const poolName = new Map((pools.data ?? []).map((p) => [p.id, p.name]));
+  const [filters, setFilters] = useState<HostFilters>(NO_HOST_FILTERS);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [stage, setStage] = useState(KEEP);
+  const [pool, setPool] = useState(KEEP);
+  const [message, setMessage] = useState<{ text: string; error?: boolean; activity?: number } | null>(null);
+  const set = (change: Partial<HostFilters>) => setFilters((f) => ({ ...f, ...change }));
+
+  const all = data ?? [];
+  const shown = filterHosts(all, filters);
+  // Only hosts that are shown count, so a filter never acts on hidden ones.
+  const chosen = selected.filter((id) => shown.some((h) => h.id === id));
+  const filtered = JSON.stringify(filters) !== JSON.stringify(NO_HOST_FILTERS);
+  const failed = (error: unknown) => setMessage({ text: error instanceof Error ? error.message : String(error), error: true });
+
+  const apply = async () => {
+    const body = settingsBody(chosen, stage, pool);
+    if (!body) return;
+    try {
+      await api("/hosts/settings", { method: "POST", body });
+      await queries.invalidateQueries({ queryKey: ["hosts"] });
+      await queries.invalidateQueries({ queryKey: ["pools"] });
+      setStage(KEEP);
+      setPool(KEEP);
+      setMessage({ text: t("hosts.settings_saved", { count: chosen.length }) });
+    } catch (error) {
+      failed(error);
+    }
+  };
+  const discover = async () => {
+    try {
+      const activity = await startDiscovery(chosen);
+      setMessage({ text: t("hosts.discovery_started", { count: chosen.length }), activity: activity.id });
+    } catch (error) {
+      failed(error);
+    }
+  };
+
   return (
     <div className="oslo-page">
       <PageHead title={t("tab.hosts")} action={{ href: `${LIST}/new`, label: t("hosts.add") }} tabs={[{ href: LIST, label: t("tab.overview"), current: true }]} />
       {isPending ? (
         <p className="oslo-muted">{t("ui.loading")}</p>
-      ) : !data?.length ? (
+      ) : !all.length ? (
         <p className="oslo-empty">{t("hosts.empty")}</p>
       ) : (
-        <div className="oslo-table-wrap">
-          <table className="oslo-table">
-            <thead>
-              <tr>
-                <th>{t("field.name")}</th>
-                <th>{t("field.address")}</th>
-                <th>{t("field.hostagent_port")}</th>
-                <th>{t("credentials.title")}</th>
-                <th>{t("field.reachable")}</th>
-                <th>{t("field.last_discovery")}</th>
-                <th>{t("field.stage")}</th>
-                <th>{t("field.pool")}</th>
-                <th>{t("field.tags")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((h) => (
-                <tr key={h.id}>
-                  <td>
-                    <a className="oslo-strong" href={`${LIST}/${h.id}`}>
-                      {h.name}
-                    </a>
-                  </td>
-                  <td className="oslo-mono">{h.address}</td>
-                  <td className="oslo-mono">{h.hostagent_port ?? (h.https ? 1129 : 1128)}</td>
-                  <td>{h.has_credentials ? `${h.username} (${t("credentials.set")})` : t("credentials.missing")}</td>
-                  <td>
-                    <ReachBadge host={h} />
-                  </td>
-                  <td className="oslo-muted">{h.last_discovery_at ? formatTime(h.last_discovery_at, language) : t("hosts.never")}</td>
-                  <td>{h.stage ? t(`stage.${h.stage}`) : <span className="oslo-muted">{t("stage.none")}</span>}</td>
-                  <td>{h.pool_id ? poolName.get(h.pool_id) : <span className="oslo-muted">{t("pool.none")}</span>}</td>
-                  <td>{h.tags.join(", ")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="oslo-form-buttons">
+            <input className="oslo-filter-input" type="search" value={filters.text} placeholder={t("hosts.search")} aria-label={t("ui.search")} onChange={(e) => set({ text: e.target.value })} />
+            <label className="oslo-inline">
+              {t("field.stage")}
+              <select value={filters.stage} onChange={(e) => set({ stage: e.target.value })}>
+                <option value="">{t("pool.all")}</option>
+                {STAGES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`stage.${s}`)}
+                  </option>
+                ))}
+                <option value="-">{t("stage.none")}</option>
+              </select>
+            </label>
+            <label className="oslo-inline">
+              {t("field.pool")}
+              <select value={filters.pool} onChange={(e) => set({ pool: e.target.value })}>
+                <option value="">{t("pool.all")}</option>
+                {(pools.data ?? []).map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="-">{t("pool.none")}</option>
+              </select>
+            </label>
+            <label className="oslo-inline">
+              {t("field.last_discovery")}
+              <select value={filters.discovery} onChange={(e) => set({ discovery: e.target.value as HostFilters["discovery"] })}>
+                <option value="">{t("pool.all")}</option>
+                <option value="never">{t("hosts.filter_never")}</option>
+                <option value="unreachable">{t("hosts.filter_unreachable")}</option>
+              </select>
+            </label>
+            {filtered && (
+              <button type="button" className="oslo-secondary" onClick={() => setFilters(NO_HOST_FILTERS)}>
+                {t("filter.reset")}
+              </button>
+            )}
+          </div>
+
+          {chosen.length > 0 && (
+            <div className="oslo-form-buttons oslo-bulk-bar" role="region" aria-label={t("hosts.selected", { count: chosen.length })}>
+              <strong>{t("hosts.selected", { count: chosen.length })}</strong>
+              <label className="oslo-inline">
+                {t("field.stage")}
+                <select value={stage} onChange={(e) => setStage(e.target.value)}>
+                  <option value={KEEP}>{t("hosts.keep")}</option>
+                  {STAGES.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`stage.${s}`)}
+                    </option>
+                  ))}
+                  <option value="">{t("stage.none")}</option>
+                </select>
+              </label>
+              <label className="oslo-inline">
+                {t("field.pool")}
+                <select value={pool} onChange={(e) => setPool(e.target.value)}>
+                  <option value={KEEP}>{t("hosts.keep")}</option>
+                  {(pools.data ?? []).map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <option value="">{t("pool.none")}</option>
+                </select>
+              </label>
+              <button type="button" className="oslo-primary" disabled={!settingsBody(chosen, stage, pool)} onClick={apply}>
+                {t("hosts.apply_settings")}
+              </button>
+              <button type="button" className="oslo-secondary" onClick={discover}>
+                {t("hosts.discover_selected", { count: chosen.length })}
+              </button>
+            </div>
+          )}
+          {message && (
+            <p className={message.error ? "oslo-level-error" : "oslo-muted"} role="status">
+              {message.text}
+              {message.activity && (
+                <>
+                  {" "}
+                  <a href={`/activities/${message.activity}`}>{t("hosts.show_activity")}</a>
+                </>
+              )}
+            </p>
+          )}
+
+          {!shown.length ? (
+            <p className="oslo-empty">{t("filter.no_match")}</p>
+          ) : (
+            <div className="oslo-table-wrap">
+              <table className="oslo-table">
+                <caption className="oslo-table-caption">{t("rep.rows", { count: shown.length, total: all.length })}</caption>
+                <thead>
+                  <tr>
+                    <th className="oslo-check">
+                      <input
+                        type="checkbox"
+                        aria-label={t("search.select_shown")}
+                        title={t("search.select_shown")}
+                        checked={chosen.length === shown.length}
+                        onChange={(e) => setSelected(e.target.checked ? shown.map((h) => h.id) : [])}
+                      />
+                    </th>
+                    <th>{t("field.name")}</th>
+                    <th>{t("field.address")}</th>
+                    <th>{t("field.hostagent_port")}</th>
+                    <th>{t("credentials.title")}</th>
+                    <th>{t("field.reachable")}</th>
+                    <th>{t("field.last_discovery")}</th>
+                    <th>{t("field.stage")}</th>
+                    <th>{t("field.pool")}</th>
+                    <th>{t("field.tags")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((h) => (
+                    <tr key={h.id}>
+                      <td className="oslo-check">
+                        <input
+                          type="checkbox"
+                          aria-label={h.name}
+                          checked={chosen.includes(h.id)}
+                          onChange={(e) => setSelected((ids) => (e.target.checked ? [...ids, h.id] : ids.filter((id) => id !== h.id)))}
+                        />
+                      </td>
+                      <td>
+                        <a className="oslo-strong" href={`${LIST}/${h.id}`}>
+                          {h.name}
+                        </a>
+                      </td>
+                      <td className="oslo-mono">{h.address}</td>
+                      <td className="oslo-mono">{h.hostagent_port ?? (h.https ? 1129 : 1128)}</td>
+                      <td>{h.has_credentials ? `${h.username} (${t("credentials.set")})` : t("credentials.missing")}</td>
+                      <td>
+                        <ReachBadge host={h} />
+                      </td>
+                      <td className="oslo-muted">{h.last_discovery_at ? formatTime(h.last_discovery_at, language) : t("hosts.never")}</td>
+                      <td>{h.stage ? t(`stage.${h.stage}`) : <span className="oslo-muted">{t("stage.none")}</span>}</td>
+                      <td>{h.pool_id ? poolName.get(h.pool_id) : <span className="oslo-muted">{t("pool.none")}</span>}</td>
+                      <td>{h.tags.join(", ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
+}
+
+/** One discovery of all the hosts as a mass operation (5 at a time). */
+function startDiscovery(ids: number[]): Promise<{ id: number }> {
+  return api<{ id: number }>("/mass-operations", {
+    method: "POST",
+    body: { operation: "discover", target_type: "HOST", target_ids: ids, parallel: 5, stop_on_error: false },
+  });
 }
 
 interface ConnectionValues {
@@ -155,6 +314,12 @@ export function HostNewPage() {
   const [values, setValues] = useState<ConnectionValues>({ name: "", address: "", hostagent_port: "", sapcontrol_port_offset: "", https: false, verify_tls: true, verify_hostname: true });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [stage, setStage] = useState("");
+  const [pool, setPool] = useState("");
+  // On by default: a new host is only useful after its first discovery.
+  const [discover, setDiscover] = useState(true);
+  const pools = useQuery({ queryKey: ["pools"], queryFn: () => api<PoolInfo[]>("/pools") });
+  const placement = { stage: stage || null, pool_id: pool ? Number(pool) : null };
   return (
     <div className="oslo-page">
       <PageHead title={t("hosts.add")} crumbs={[{ href: LIST, label: t("tab.hosts") }]} />
@@ -175,9 +340,16 @@ export function HostNewPage() {
                   verify_hostname: values.verify_hostname,
                   username: username.trim() || null,
                   password: password || null,
+                  ...placement,
                 },
               });
-              go(`${LIST}?n_count=${hosts.length}`, "hosts_created");
+              if (discover) {
+                // The live view shows how the discovery of each host goes.
+                const activity = await startDiscovery(hosts.map((h) => h.id));
+                go(`/activities/${activity.id}`);
+              } else {
+                go(`${LIST}?n_count=${hosts.length}`, "hosts_created");
+              }
               return;
             }
             const host = await api<HostInfo>("/hosts", {
@@ -192,9 +364,11 @@ export function HostNewPage() {
                 verify_hostname: values.verify_hostname,
                 username: username.trim() || null,
                 password: password || null,
+                ...placement,
               },
             });
-            go(`${LIST}/${host.id}`, "host_created");
+            if (discover) await startDiscovery([host.id]);
+            go(`${LIST}/${host.id}`, discover ? "host_created_discovery" : "host_created");
           }}
         >
           <ConnectionFields values={values} onChange={setValues} several />
@@ -210,6 +384,23 @@ export function HostNewPage() {
             </label>
           </div>
           <p className="oslo-muted">{t("credentials.host_hint")}</p>
+          <div className="oslo-form-grid">
+            <StageField value={stage} onChange={setStage} />
+            <label className="oslo-field">
+              {t("field.pool")}
+              <select value={pool} onChange={(e) => setPool(e.target.value)}>
+                <option value="">{t("pool.none")}</option>
+                {(pools.data ?? []).map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="oslo-inline">
+            <input type="checkbox" checked={discover} onChange={(e) => setDiscover(e.target.checked)} /> {t("hosts.discover_now")}
+          </label>
         </ActionForm>
       </Section>
     </div>

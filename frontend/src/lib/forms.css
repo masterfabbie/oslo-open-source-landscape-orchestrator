@@ -14,6 +14,7 @@
 .oslo-field small { color: var(--muted); }
 .oslo-checks { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .oslo-form-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.oslo-bulk-bar { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--blue-bg); gap: 12px; }
 .oslo-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
 .oslo-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
 .oslo-facts dt { color: var(--muted); }

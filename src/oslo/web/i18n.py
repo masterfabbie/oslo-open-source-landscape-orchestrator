@@ -520,6 +520,23 @@ TEXTS: dict[str, tuple[str, str]] = {
     "hosts.add": ("Create host", "Host anlegen"),
     "hosts.empty": ("No hosts yet.", "Noch keine Hosts."),
     "hosts.never": ("never", "nie"),
+    "hosts.search": ("Search names, addresses, tags …", "Namen, Adressen, Tags suchen …"),
+    "hosts.filter_never": ("not discovered yet", "noch keine Discovery"),
+    "hosts.filter_unreachable": ("last discovery failed", "letzte Discovery fehlgeschlagen"),
+    "hosts.selected": ("{count} selected", "{count} ausgewählt"),
+    "hosts.keep": ("— unchanged —", "— unverändert —"),
+    "hosts.apply_settings": ("Set stage and pool", "Stufe und Pool setzen"),
+    "hosts.settings_saved": (
+        "Stage and pool set for {count} hosts.",
+        "Stufe und Pool für {count} Hosts gesetzt.",
+    ),
+    "hosts.discover_selected": ("Start discovery ({count})", "Discovery starten ({count})"),
+    "hosts.discovery_started": (
+        "Discovery of {count} hosts started.",
+        "Discovery von {count} Hosts gestartet.",
+    ),
+    "hosts.show_activity": ("Show activity", "Aktivität anzeigen"),
+    "hosts.discover_now": ("Start discovery right away", "Discovery direkt starten"),
     "host.discover": ("Run discovery", "Discovery starten"),
     "host.delete": ("Delete host", "Host löschen"),
     "host.delete_confirm": (
@@ -1140,6 +1157,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "db.remove": ("Remove from system", "Aus System entfernen"),
     "notice.host_created": ("Host created.", "Host angelegt."),
+    "notice.host_created_discovery": (
+        "Host created, discovery started.",
+        "Host angelegt, Discovery gestartet.",
+    ),
     "notice.hosts_created": ("{count} hosts created.", "{count} Hosts angelegt."),
     "hosts.names_hint": (
         "Several hosts at once: names separated by commas, e.g. sapapp1, sapapp2. They get the "

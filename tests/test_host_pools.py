@@ -120,3 +120,55 @@ async def test_unreachable_hosts_by_stage(app, api):
     assert await unreachable() == []
     bad = {"host_unreachable": {"enabled": True, "stages": ["bad"]}}
     assert (await api.put("/api/attention-rules", json={"rules": bad})).status_code == 422
+
+
+async def test_stage_and_pool_when_creating_hosts(app, api):
+    qas = await pool(api, "QAS")
+    body = {"name": "sapqas1", "stage": "quality", "pool_id": qas}
+    response = await api.post("/api/hosts", json=body)
+    assert response.status_code == 201, response.text
+    assert response.json()["stage"] == "quality" and response.json()["pool_id"] == qas
+
+    body = {"names": ["sapqas2", "sapqas3"], "stage": "quality", "pool_id": qas}
+    response = await api.post("/api/hosts/batch", json=body)
+    assert response.status_code == 201, response.text
+    assert [(h["stage"], h["pool_id"]) for h in response.json()] == [("quality", qas)] * 2
+    listed = (await api.get(f"/api/pools/{qas}")).json()
+    assert len(listed["host_ids"]) == 3
+
+    # An unknown pool creates nothing.
+    for path, body in (
+        ("/api/hosts", {"name": "sapqas4", "pool_id": 99}),
+        ("/api/hosts/batch", {"names": ["sapqas4", "sapqas5"], "pool_id": 99}),
+    ):
+        assert (await api.post(path, json=body)).status_code == 422
+    names = {h["name"] for h in (await api.get("/api/hosts")).json()}
+    assert "sapqas4" not in names and "sapqas5" not in names
+    # The pool appears in the configuration log of the new host.
+    changes = (await api.get("/api/config-changes", params={"object_type": "host"})).json()
+    assert any(c["changes"].get("pool") == [None, "QAS"] for c in changes)
+
+
+async def test_stage_and_pool_of_several_hosts(app, api):
+    erp = await pool(api, "ERP")
+    body = {"host_ids": [1, 2], "stage": "production", "pool_id": erp}
+    response = await api.post("/api/hosts/settings", json=body)
+    assert response.status_code == 200, response.text
+    assert [(h["stage"], h["pool_id"]) for h in response.json()] == [("production", erp)] * 2
+
+    # Left out stays as it is; null clears.
+    response = await api.post("/api/hosts/settings", json={"host_ids": [1, 2], "stage": None})
+    assert [(h["stage"], h["pool_id"]) for h in response.json()] == [(None, erp)] * 2
+    response = await api.post("/api/hosts/settings", json={"host_ids": [2], "pool_id": None})
+    assert response.json()[0]["pool_id"] is None
+
+    # All or none.
+    refused = await api.post("/api/hosts/settings", json={"host_ids": [1, 99], "stage": "quality"})
+    assert refused.status_code == 404
+    bad_pool = await api.post("/api/hosts/settings", json={"host_ids": [1], "pool_id": 99})
+    assert bad_pool.status_code == 422
+    assert (await api.get("/api/hosts/1")).json()["stage"] is None
+
+    async with client(app, await make_user(app, "op", "operator")) as operator:
+        denied = await operator.post("/api/hosts/settings", json={"host_ids": [1], "stage": None})
+        assert denied.status_code == 403

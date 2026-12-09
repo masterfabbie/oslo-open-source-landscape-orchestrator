@@ -522,7 +522,13 @@ Wichtige Entwurfsentscheidungen:
 - **Mehrere Hosts auf einmal** (`POST /api/hosts/batch`, Wunsch des Eigentümers): Namen durch
   Kommas im Feld „Name“ (`hostNames` in `Hosts.tsx`), gleiche Einstellungen und Zugangsdaten,
   Adresse = Name, alle oder keiner (vorhandene oder doppelte Namen, auch in anderer
-  Schreibweise, lehnen den ganzen Auftrag ab).
+  Schreibweise, lehnen den ganzen Auftrag ab). Stufe und Pool gleich beim Anlegen
+  (`HostCreate`/`HostBatchCreate` `stage`, `pool_id`; unbekannter Pool → 422, nichts angelegt)
+  und „Discovery direkt starten“ (Browser: Massenoperation `discover`, Wunsch des Eigentümers
+  2026-12-09 nach 39 neuen QAS-Hosts). Liste unter Konfiguration → Hosts mit Suche, Filtern
+  (`configuration/hostFilter.ts`) und Auswahl der angezeigten Hosts: „Stufe und Pool setzen“
+  (`POST /api/hosts/settings`, nur gesetzte Felder ändern, `model_fields_set`) und „Discovery
+  starten“.
 - **Logo und Favicon** (Vorlagen des Eigentümers im Wissens-Repository, 2026-11-23): Die
   Vorlagen sind RGB mit eingebranntem Schachbrettmuster statt Transparenz; die Dateien in
   `web/static/` sind daraus freigestellt (Alpha aus dem Abstand zum hellen Hintergrund),
@@ -891,7 +897,8 @@ und freigeben lassen:
     mit eigener Zertifikatsprüfung (gewünscht 2026-11-22).
 14. Landschaft → Hosts: Version des Bündels der OSLO-Operationen je Host anzeigen (mit Zustand,
     gewünscht 2026-11-24).
-15. Konfiguration: Filter für die Listen der Hosts und Systeme (gewünscht 2026-11-24).
+15. Konfiguration: Filter für die Listen der Hosts und Systeme (gewünscht 2026-11-24). Für
+    Hosts erledigt 2026-12-09 (mit Auswahl, Stufe und Pool setzen, Discovery); Systeme offen.
 16. ~~Hosts einem Pool zuordnen können, nicht nur Systeme (gewünscht 2026-11-24).~~ Erledigt
     2026-11-25, dazu eine Stufe je Host und `OSLO_STAGE`/`OSLO_POOL` für Skripte.
 17. Detailleiste: Knöpfe nach Zustand hervorheben (gewünscht 2026-12-09). Heute ist „Starten“

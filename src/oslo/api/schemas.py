@@ -24,6 +24,9 @@ class HostCreate(BaseModel):
     sapcontrol_port_offset: int = Field(default=0, ge=0, le=15000)
     username: str | None = Field(default=None, min_length=1, max_length=255)
     password: str | None = Field(default=None, min_length=1)
+    # Set right away, so new hosts need no second step (also for several at once).
+    stage: Stage | None = None
+    pool_id: int | None = None
 
 
 class HostBatchCreate(BaseModel):
@@ -37,6 +40,18 @@ class HostBatchCreate(BaseModel):
     sapcontrol_port_offset: int = Field(default=0, ge=0, le=15000)
     username: str | None = Field(default=None, min_length=1, max_length=255)
     password: str | None = Field(default=None, min_length=1)
+    # Set right away, so new hosts need no second step (also for several at once).
+    stage: Stage | None = None
+    pool_id: int | None = None
+
+
+class HostsSettings(BaseModel):
+    """Stage and pool of several hosts at once; a field left out stays unchanged, null
+    clears it."""
+
+    host_ids: list[int] = Field(min_length=1, max_length=500)
+    stage: Stage | None = None
+    pool_id: int | None = None
 
 
 class HostUpdate(BaseModel):

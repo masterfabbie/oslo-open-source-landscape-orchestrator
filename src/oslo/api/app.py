@@ -181,6 +181,7 @@ from .schemas import (
     HostCreate,
     HostDetail,
     HostOut,
+    HostsSettings,
     HostUpdate,
     ImportIn,
     ImportReportOut,
@@ -460,18 +461,23 @@ def create_app(
             sapcontrol_port_offset=body.sapcontrol_port_offset,
             username=body.username,
             password_encrypted=secret_box.encrypt(body.password) if body.password else None,
+            stage=body.stage,
         )
         host.agent_info = None  # nothing read yet; avoids a lazy load
         host.tags = []
         host.pool = None
+        await check_pool(session, body.pool_id)
         session.add(host)
         try:
-            await session.commit()
+            await session.flush()
         except IntegrityError as exc:
             raise HTTPException(
                 status.HTTP_409_CONFLICT, f"Host '{body.name}' already exists"
             ) from exc
-        return host
+        if body.pool_id is not None:
+            await assign_host_pool(session, host.id, body.pool_id)
+        await session.commit()
+        return await load_host(session, host.id)
 
     @api.post("/hosts/batch", response_model=list[HostOut], status_code=status.HTTP_201_CREATED)
     async def create_hosts(body: HostBatchCreate, session: Session) -> list[Host]:
@@ -496,6 +502,7 @@ def create_app(
             raise HTTPException(
                 status.HTTP_409_CONFLICT, f"Hosts already exist: {', '.join(sorted(existing))}"
             )
+        await check_pool(session, body.pool_id)
         hosts = []
         for name in names:
             host = Host(
@@ -508,14 +515,45 @@ def create_app(
                 sapcontrol_port_offset=body.sapcontrol_port_offset,
                 username=body.username,
                 password_encrypted=secret_box.encrypt(body.password) if body.password else None,
+                stage=body.stage,
             )
             host.agent_info = None
             host.tags = []
             host.pool = None
             session.add(host)
             hosts.append(host)
+        await session.flush()
+        if body.pool_id is not None:
+            for host in hosts:
+                await assign_host_pool(session, host.id, body.pool_id)
         await session.commit()
-        return hosts
+        return [await load_host(session, host.id) for host in hosts]
+
+    async def check_pool(session: AsyncSession, pool_id: int | None) -> None:
+        if pool_id is not None and await session.get(Pool, pool_id) is None:
+            raise HTTPException(422, f"Unknown pool: {pool_id}")
+
+    @api.post("/hosts/settings", response_model=list[HostOut])
+    async def set_hosts_settings(body: HostsSettings, session: Session) -> list[Host]:
+        """Stage and pool of several hosts at once (Configuration → Hosts), all or none.
+        Fields left out stay unchanged."""
+        ids = sorted(set(body.host_ids))
+        hosts = list(await session.scalars(select(Host).where(Host.id.in_(ids))))
+        missing = sorted(set(ids) - {h.id for h in hosts})
+        if missing:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"Hosts not found: {', '.join(map(str, missing))}"
+            )
+        fields = body.model_fields_set
+        if "pool_id" in fields:
+            await check_pool(session, body.pool_id)
+        for host in hosts:
+            if "stage" in fields:
+                host.stage = body.stage
+            if "pool_id" in fields:
+                await assign_host_pool(session, host.id, body.pool_id)
+        await session.commit()
+        return [await load_host(session, i) for i in ids]
 
     @api.get("/hosts/{host_id}", response_model=HostDetail)
     async def get_host(host_id: int, session: Session) -> Host:
