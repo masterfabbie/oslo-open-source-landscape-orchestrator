@@ -10,6 +10,7 @@ import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
 import { CustomFields, CustomInstancesSection, type CustomValues, customBody, customMissing, EMPTY_CUSTOM } from "./CustomInstances";
+import { NO_SYSTEM_FILTERS, type SystemFilters, filterSystems } from "./systemFilter";
 import { type DatabaseInfo, type InstanceInfo, type PoolInfo, STAGES, type SidInfo, type SystemInfo } from "./types";
 
 const LIST = "/configuration/systems";
@@ -112,6 +113,11 @@ export function SystemsPage() {
   const poolName = new Map((pools.data ?? []).map((p) => [p.id, p.name]));
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const unassigned = (instances.data ?? []).filter((i) => i.system_id === null).length;
+  const [filters, setFilters] = useState<SystemFilters>(NO_SYSTEM_FILTERS);
+  const set = (change: Partial<SystemFilters>) => setFilters((f) => ({ ...f, ...change }));
+  const all = systems.data ?? [];
+  const shown = filterSystems(all, filters, (id) => hostName.get(id) ?? "");
+  const filtered = JSON.stringify(filters) !== JSON.stringify(NO_SYSTEM_FILTERS);
   const toggle = (id: number) => {
     const next = new Set(open);
     if (next.has(id)) next.delete(id);
@@ -124,92 +130,131 @@ export function SystemsPage() {
       <p className="oslo-muted">{t("config.systems_hint")}</p>
       {systems.isPending ? (
         <p className="oslo-muted">{t("ui.loading")}</p>
-      ) : !systems.data?.length ? (
+      ) : !all.length ? (
         <p className="oslo-empty">{t("config.no_systems")}</p>
       ) : (
-        <div className="oslo-table-wrap">
-          <table className="oslo-table">
-            <thead>
-              <tr>
-                <th className="oslo-expand" aria-label={t("ui.expand")} />
-                <th>{t("field.name")}</th>
-                <th>{t("field.stage")}</th>
-                <th>{t("field.pool")}</th>
-                <th>{t("field.instances")}</th>
-                <th>{t("deps.depends_on")}</th>
-                <th>{t("field.tags")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {systems.data.map((s) => (
-                <Fragment key={s.id}>
+        <>
+          <div className="oslo-form-buttons">
+            <input className="oslo-filter-input" type="search" value={filters.text} placeholder={t("systems.search")} aria-label={t("ui.search")} onChange={(e) => set({ text: e.target.value })} />
+            <label className="oslo-inline">
+              {t("field.stage")}
+              <select value={filters.stage} onChange={(e) => set({ stage: e.target.value })}>
+                <option value="">{t("pool.all")}</option>
+                {STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {t(`stage.${st}`)}
+                  </option>
+                ))}
+                <option value="-">{t("stage.none")}</option>
+              </select>
+            </label>
+            <label className="oslo-inline">
+              {t("field.pool")}
+              <select value={filters.pool} onChange={(e) => set({ pool: e.target.value })}>
+                <option value="">{t("pool.all")}</option>
+                {(pools.data ?? []).map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="-">{t("pool.none")}</option>
+              </select>
+            </label>
+            {filtered && (
+              <button type="button" className="oslo-secondary" onClick={() => setFilters(NO_SYSTEM_FILTERS)}>
+                {t("filter.reset")}
+              </button>
+            )}
+          </div>
+          {!shown.length ? (
+            <p className="oslo-empty">{t("filter.no_match")}</p>
+          ) : (
+            <div className="oslo-table-wrap">
+              <table className="oslo-table">
+                <caption className="oslo-table-caption">{t("rep.rows", { count: shown.length, total: all.length })}</caption>
+                <thead>
                   <tr>
-                    <td className="oslo-expand">
-                      <button type="button" aria-expanded={open.has(s.id)} aria-label={s.name} onClick={() => toggle(s.id)}>
-                        {open.has(s.id) ? "▾" : "▸"}
-                      </button>
-                    </td>
-                    <td>
-                      <a className="oslo-strong" href={`${LIST}/${s.id}`}>
-                        {s.name}
-                      </a>
-                      {s.description && <span className="oslo-sub">{s.description}</span>}
-                    </td>
-                    <td>{s.stage ? t(`stage.${s.stage}`) : <span className="oslo-muted">{t("stage.none")}</span>}</td>
-                    <td>{s.pool_id ? poolName.get(s.pool_id) : <span className="oslo-muted">{t("pool.none")}</span>}</td>
-                    <td>{s.instances.length}</td>
-                    <td>{s.depends_on_ids.map((d) => systems.data.find((x) => x.id === d)?.name ?? `#${d}`).join(", ")}</td>
-                    <td>{s.tags.join(", ")}</td>
+                    <th className="oslo-expand" aria-label={t("ui.expand")} />
+                    <th>{t("field.name")}</th>
+                    <th>{t("field.stage")}</th>
+                    <th>{t("field.pool")}</th>
+                    <th>{t("field.instances")}</th>
+                    <th>{t("deps.depends_on")}</th>
+                    <th>{t("field.tags")}</th>
                   </tr>
-                  {open.has(s.id) &&
-                    (() => {
-                      const { main, agents } = splitAgents(s.instances);
-                      const row = (i: InstanceInfo) => (
-                        <tr key={`i${i.id}`} className="oslo-nested">
-                          <td />
-                          <td className="oslo-mono">{i.label}</td>
-                          <td colSpan={2}>
-                            <InstanceType instance={i} />
-                          </td>
-                          <td>{hostName.get(i.host_id) ?? ""}</td>
-                          <td colSpan={2}>
-                            <StatusBadge status={i.last_status} />
-                          </td>
-                        </tr>
-                      );
-                      const agentsOpen = openAgents.has(s.id);
-                      return (
-                        <>
-                          {main.map(row)}
-                          {agents.length > 0 && (
-                            <tr className="oslo-nested">
+                </thead>
+                <tbody>
+                  {shown.map((s) => (
+                    <Fragment key={s.id}>
+                      <tr>
+                        <td className="oslo-expand">
+                          <button type="button" aria-expanded={open.has(s.id)} aria-label={s.name} onClick={() => toggle(s.id)}>
+                            {open.has(s.id) ? "▾" : "▸"}
+                          </button>
+                        </td>
+                        <td>
+                          <a className="oslo-strong" href={`${LIST}/${s.id}`}>
+                            {s.name}
+                          </a>
+                          {s.description && <span className="oslo-sub">{s.description}</span>}
+                        </td>
+                        <td>{s.stage ? t(`stage.${s.stage}`) : <span className="oslo-muted">{t("stage.none")}</span>}</td>
+                        <td>{s.pool_id ? poolName.get(s.pool_id) : <span className="oslo-muted">{t("pool.none")}</span>}</td>
+                        <td>{s.instances.length}</td>
+                        <td>{s.depends_on_ids.map((d) => all.find((x) => x.id === d)?.name ?? `#${d}`).join(", ")}</td>
+                        <td>{s.tags.join(", ")}</td>
+                      </tr>
+                      {open.has(s.id) &&
+                        (() => {
+                          const { main, agents } = splitAgents(s.instances);
+                          const row = (i: InstanceInfo) => (
+                            <tr key={`i${i.id}`} className="oslo-nested">
                               <td />
-                              <td colSpan={6}>
-                                <button
-                                  type="button"
-                                  className="link"
-                                  aria-expanded={agentsOpen}
-                                  onClick={() => {
-                                    const next = new Set(openAgents);
-                                    if (agentsOpen) next.delete(s.id);
-                                    else next.add(s.id);
-                                    setOpenAgents(next);
-                                  }}
-                                >
-                                  {agentsOpen ? "▾" : "▸"} {t("agents.group")} ({agents.length})
-                                </button>
+                              <td className="oslo-mono">{i.label}</td>
+                              <td colSpan={2}>
+                                <InstanceType instance={i} />
+                              </td>
+                              <td>{hostName.get(i.host_id) ?? ""}</td>
+                              <td colSpan={2}>
+                                <StatusBadge status={i.last_status} />
                               </td>
                             </tr>
-                          )}
-                          {agentsOpen && agents.map(row)}
-                        </>
-                      );
-                    })()}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                          );
+                          const agentsOpen = openAgents.has(s.id);
+                          return (
+                            <>
+                              {main.map(row)}
+                              {agents.length > 0 && (
+                                <tr className="oslo-nested">
+                                  <td />
+                                  <td colSpan={6}>
+                                    <button
+                                      type="button"
+                                      className="link"
+                                      aria-expanded={agentsOpen}
+                                      onClick={() => {
+                                        const next = new Set(openAgents);
+                                        if (agentsOpen) next.delete(s.id);
+                                        else next.add(s.id);
+                                        setOpenAgents(next);
+                                      }}
+                                    >
+                                      {agentsOpen ? "▾" : "▸"} {t("agents.group")} ({agents.length})
+                                    </button>
+                                  </td>
+                                </tr>
+                              )}
+                              {agentsOpen && agents.map(row)}
+                            </>
+                          );
+                        })()}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
       <p className="oslo-muted">{t("system.depends_hint")}</p>
     </div>

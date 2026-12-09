@@ -425,7 +425,9 @@ Namen durch Kommas oder Leerzeichen finden jeden davon) und Filter nach Stufe, P
 auch „ohne“) und Discovery („noch keine“, „letzte fehlgeschlagen“). Die angezeigten Hosts lassen
 sich mit dem Kästchen im Kopf auswählen; für die Auswahl setzt „Stufe und Pool setzen“ beides
 auf einmal („— unverändert —“ lässt einen Wert, wie er ist), und „Discovery starten“ liest alle
-ausgewählten Hosts als eine Massenoperation aus.
+ausgewählten Hosts als eine Massenoperation aus. Die Liste unter Konfiguration → Systeme hat
+ebenfalls eine Suche (Name, Beschreibung, Tags, Instanzen wie `DEV/00` und deren Hosts; mehrere
+Begriffe durch Kommas) und Filter nach Stufe und Pool.
 
 ### Übersicht
 

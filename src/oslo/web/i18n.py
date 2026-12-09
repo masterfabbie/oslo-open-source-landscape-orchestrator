@@ -520,6 +520,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     "hosts.add": ("Create host", "Host anlegen"),
     "hosts.empty": ("No hosts yet.", "Noch keine Hosts."),
     "hosts.never": ("never", "nie"),
+    "systems.search": (
+        "Search names, tags, instances, hosts …",
+        "Namen, Tags, Instanzen, Hosts suchen …",
+    ),
     "hosts.search": ("Search names, addresses, tags …", "Namen, Adressen, Tags suchen …"),
     "hosts.filter_never": ("not discovered yet", "noch keine Discovery"),
     "hosts.filter_unreachable": ("last discovery failed", "letzte Discovery fehlgeschlagen"),
