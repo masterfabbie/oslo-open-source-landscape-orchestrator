@@ -24,6 +24,7 @@ export default defineConfig({
         operations: "src/operations/main.tsx",
         administration: "src/administration/main.tsx",
         account: "src/account/main.tsx",
+        reports: "src/reports/main.tsx",
       },
       output: {
         entryFileNames: "[name].js",

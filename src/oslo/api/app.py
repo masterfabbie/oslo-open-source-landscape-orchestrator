@@ -107,6 +107,7 @@ from ..operations import (
 )
 from ..permissions import required_role
 from ..pools import UnknownPoolError, assign_host_pool, assign_pool
+from ..reports import version_report
 from ..schedules import ScheduleError, Scheduler, save_schedule
 from ..settings import Settings
 from ..status import refresh_custom_instances, refresh_system
@@ -1893,6 +1894,13 @@ def create_app(
         """Systems with instances, hosts, pools and the operations this user may run, as the
         landscape page shows them."""
         return await landscape_snapshot(session, catalog, user)
+
+    @api.get("/reports")
+    async def get_reports(session: Session) -> dict[str, object]:
+        """Hosts, instances, databases and systems with their versions, as the discovery
+        stored them."""
+        active_bundle = catalog.bundles.version if catalog.bundles is not None else None
+        return await version_report(session, active_bundle)
 
     @api.get("/overview")
     async def get_overview(session: Session, user: CurrentUser) -> dict[str, object]:

@@ -307,7 +307,7 @@ def create_hostagent_app(landscape: MockLandscape, host_name: str) -> FastAPI:
                     "mSid": inst.sid,
                     "mHostname": inst.hostname,
                     "mSystemNumber": f"{inst.nr:02d}",
-                    "mSapVersionInfo": "753, patch 1100, changelist 2200000",
+                    "mSapVersionInfo": inst.version_info,
                 }
             )
         return {"aInstances": result}

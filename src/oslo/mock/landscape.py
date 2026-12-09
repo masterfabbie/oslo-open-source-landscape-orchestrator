@@ -94,6 +94,8 @@ class MockInstance:
     hostname: str
     # The instance's sapstartsrv is registered and running (it answers on its port).
     service_running: bool = True
+    # mSapVersionInfo of ListInstances (the form is an assumption, see reports.kernel_version).
+    version_info: str = "753, patch 1100, changelist 2200000"
     # Scheduled transitions, sorted by time. The first entry is the current state.
     _timeline: list[tuple[float, Status]] = field(default_factory=list, repr=False)
     _started_at: float | None = field(default=None, repr=False)

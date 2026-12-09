@@ -164,6 +164,10 @@ APP_PAGES = [
     ("/administration/bundle", "administration", "bundle"),
     ("/administration/tls", "administration", "tls"),
     ("/account", "account", None),
+    ("/reports/hosts", "reports", "hosts"),
+    ("/reports/instances", "reports", "instances"),
+    ("/reports/databases", "reports", "databases"),
+    ("/reports/systems", "reports", "systems"),
 ]
 
 
@@ -265,6 +269,7 @@ async def test_activity_page(browser, app):
         "/operations/schedules/99",
         "/operations/custom/99",
         "/administration/users/99",
+        "/reports/versions",
     ],
 )
 async def test_unknown_targets(browser, path):
@@ -284,6 +289,7 @@ async def test_old_addresses_lead_to_the_new_pages(browser):
         # The landscape's detail panel replaces the pages of a host and a system.
         ("/hosts/2", "/landscape?tab=hosts&host=2"),
         ("/systems/1", "/landscape?system=1"),
+        ("/reports", "/reports/hosts"),
     ):
         assert (await browser.get(old)).headers["location"] == new, old
 
@@ -291,13 +297,14 @@ async def test_old_addresses_lead_to_the_new_pages(browser):
 async def test_roles_of_the_pages(app, anonymous):
     await make_user(app, "view", "viewer")
     await sign_in(anonymous, "view")
-    for path in ("/", "/landscape", "/activities", "/account"):
+    for path in ("/", "/landscape", "/activities", "/account", "/reports/instances"):
         assert (await anonymous.get(path)).status_code == 200, path
     for path in ("/configuration/hosts", "/operations/custom", "/administration"):
         assert (await anonymous.get(path)).status_code == 403, path
     page = (await anonymous.get("/")).text
     assert boot_of(page)["user"]["role"] == "viewer"
     assert 'href="/configuration"' not in page and 'href="/operations"' not in page
+    assert 'href="/reports"' in page
 
 
 async def test_areas_have_a_navigation_on_the_left(browser):
@@ -321,12 +328,12 @@ async def test_areas_have_a_navigation_on_the_left(browser):
 async def test_navigation_names_in_german(browser):
     await browser.get("/language/de")
     page = (await browser.get("/")).text
-    for item in ("Übersicht", "Landschaft", "Aktivitäten", "Konfiguration", "Operationen"):
+    for item in ("Übersicht", "Landschaft", "Aktivitäten", "Berichte", "Konfiguration"):
         assert f">{item}</a>" in page
     assert ">Administration</a>" in page
     await browser.get("/language/en")
     page = (await browser.get("/")).text
-    for item in ("Overview", "Landscape", "Activities", "Configuration", "Operations"):
+    for item in ("Overview", "Landscape", "Activities", "Reporting", "Configuration"):
         assert f">{item}</a>" in page
 
 

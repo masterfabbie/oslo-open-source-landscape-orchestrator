@@ -35,6 +35,7 @@ Das Werkzeug hieß bisher „Landscape Orchestrator“ (LO). Bei einer bestehend
 | Web-Oberfläche (Deutsch und Englisch) | vorhanden |
 | Eigene Operationen (Skripte aus `operations.d` des Host Agents) | vorhanden; Verhalten des Host Agents gegen einen echten Host bestätigt |
 | Abbrechen von Aktivitäten | vorhanden |
+| Berichte über Versionen (Host Agent, Kernel, Datenbanken) | vorhanden; Form des Kernel-Texts angenommen |
 
 ### Teststand gegen echte Hosts
 
@@ -378,8 +379,9 @@ ab; `passwd` entsperrt und aktiviert das Konto auch):
 
 Nach dem Start ist die Oberfläche unter `http://127.0.0.1:8000/` erreichbar.
 
-Die Oberfläche hat sechs Bereiche. **Landscape** dient zum Beobachten und Bedienen,
-**Configuration** und **Operations** zum Einrichten. Diese beiden und **Administration** haben links eine
+Die Oberfläche hat sieben Bereiche. **Landscape** dient zum Beobachten und Bedienen,
+**Berichte** listen Versionen für die Patch-Planung, **Configuration** und **Operations** dienen zum
+Einrichten. Diese drei und **Administration** haben links eine
 Seitennavigation mit ihren Unterbereichen; jeder Unterbereich zeigt oben die Überschrift mit
 dem Knopf zum Anlegen rechts („Host anlegen“, „System anlegen“, „Pool anlegen“, „Operation
 anlegen“, „Vorlage anlegen“) und darunter Reiter, zuerst „Übersicht“. Angelegt wird auf einer
@@ -390,13 +392,14 @@ eigenen Seite, danach geht es zur Seite des neuen Eintrags (bei Pools zur Liste)
 | Übersicht | Kennzahlen, Statusmatrix Produkte × Stufen und „Braucht Aufmerksamkeit“ (siehe unten) |
 | Landscape | Tabelle der Systeme mit aufklappbaren Instanzen und Tabelle der Hosts, Mehrfachauswahl mit Leiste für Operationen, Filter, Detailleiste rechts für System, Instanz (mit den Prozessen) und Host (Systeminformationen, Instanzen), Befehlspalette (siehe unten). Instanzen ohne System erscheinen hier nicht |
 | Activities | Tab „Aktivitäten“ (nur oberste Ebene) mit Filtern (Status, Suche) und Live-Ansicht je Aktivität; Tab „Schritte“ mit allen Aktivitäten, die selbst arbeiten: Zeit, Operation, ID (`O…`), Ziel, Dauer, Aktivität (`A…`). Eine Einzeloperation ist ein Schritt, eine Massenoperation oder Vorlage hat einen je Ziel und Schritt. Nummern: Datenbank-ID + 100000 (`A100002`, `O100002`); Tab „Konfiguration“ mit dem Konfigurationsprotokoll (wer hat wann was angelegt, geändert, gelöscht) mit Filtern nach Objekt, Benutzer und Zeitraum. Die Seiten von Host, System, Pool, eigener Operation, Einplanung und Benutzer zeigen ihre letzten 10 Änderungen |
+| Berichte | Versionen aus der letzten Discovery, ab Viewer, siehe unten |
 | Configuration | „Hosts“ (`/configuration/hosts`): anlegen, Verbindung ändern, Discovery, Zugangsdaten, Tags, Instanzen, Datenbanken, löschen. „Systeme“: Reiter „Übersicht“ mit den Systemen, aufklappbar mit ihren Instanzen, und Reiter „Nicht zugeordnet“ zum Zuordnen von Instanzen und Datenbanken; „System anlegen“ wählt die Instanzen aus allen nicht zugeordneten und schlägt den Namen vor; Seite eines Systems mit Name, Stufe, Beschreibung, Pool, Tags, Abhängigkeiten, Instanzen, Datenbanken, Zugangsdaten je SID, Löschen. „Pools“: anlegen und löschen |
 | Operations | „Eigene Operationen“ (`/operations/custom`) und „Operationsvorlagen“ (`/operations/templates`) nur für Admins; „Einplanungen“ (`/operations/schedules`) ab Operator, siehe unten. Operatoren und Konfiguratoren sehen in diesem Bereich nur die Einplanungen |
 | Administration | „Allgemein“: Version und Einstellungen; „Benutzer“: anlegen, bearbeiten, Passwort zurücksetzen; „Braucht Aufmerksamkeit“: die Regeln der Übersicht; „Zertifikate“: vertrauenswürdige Zertifikate für HTTPS zu den Hosts; „Import/Export“: Konfiguration als JSON-Datei (siehe unten) |
 
-Die Hauptmenüpunkte heißen auf Englisch Overview, Landscape, Activities, Configuration,
-Operations und Administration, auf Deutsch Übersicht, Landschaft, Aktivitäten, Konfiguration,
-Operationen und Administration. Alte Adressen wie `/configuration?tab=systems` leiten weiter.
+Die Hauptmenüpunkte heißen auf Englisch Overview, Landscape, Activities, Reporting,
+Configuration, Operations und Administration, auf Deutsch Übersicht, Landschaft, Aktivitäten,
+Berichte, Konfiguration, Operationen und Administration. Alte Adressen wie `/configuration?tab=systems` leiten weiter.
 
 **Pools** fassen Systeme und Hosts zusammen, die zusammengehören, z. B. Entwicklungs-, Test-
 und Produktivsystem eines Produkts. Ein System oder Host gehört zu höchstens einem Pool; der
@@ -857,6 +860,31 @@ Hosts bzw. Systems.
 - Im Filter passt `sla` auf jeden Wert von `sla`, `sla=1` nur auf diesen Wert.
 - Host-Tags gehen nicht auf Systeme über.
 
+### Berichte
+
+Unter **Berichte** (`/reports`, ab Viewer) stehen vier Listen mit den Versionen, die die
+Discovery zuletzt gelesen hat; gedacht für die Planung von Sicherheitspatches:
+
+| Liste | Spalten |
+|---|---|
+| Hosts | Pool, Stufe, Betriebssystem, OS-Kernel, Host Agent (Release und Patch), Version und Zustand der OSLO-Operationen, erreichbar, Zahl der Instanzen, letzte Discovery |
+| Instanzen | alle, auch nicht zugeordnete: Typ, Host, System, Pool und Stufe des Systems, Kernel-Release (`7.53`), Kernel mit Patch (`7.53 PL1100`), Changelist, Status, letzte Discovery |
+| Datenbanken | Hersteller, Release, Host, Instanz (bei HANA-Tenants), System, Pool, Stufe, Status |
+| Systeme | Zahl der Instanzen, Kernel der Instanzen mit Anzahl je Version, „Gemischte Kernel“, wenn die Instanzen verschiedene Kernel haben (ohne Diagnostics Agents), Datenbank-Releases |
+
+Jede Liste lässt sich durchsuchen, nach Pool und Stufe filtern und per Klick auf die
+Überschrift sortieren (Versionen wie Zahlen: PL900 vor PL1100). „Zählen nach“ zeigt darüber,
+wie viele Zeilen jede Version einer Spalte hat; ein Klick auf eine Version filtert die Liste
+darauf. „CSV exportieren“ lädt die angezeigten Zeilen herunter (Semikolon, UTF-8 mit BOM, öffnet
+sich direkt in Excel). „Stand vom …“ nennt die älteste Discovery der angezeigten Zeilen.
+„Versionen neu lesen“ (ab Konfigurator, wie die Discovery) startet eine Discovery der Hosts
+hinter den angezeigten Zeilen als Massenoperation; die Seite aktualisiert sich danach selbst.
+
+Annahme: Der Kernel kommt aus `mSapVersionInfo` von `ListInstances` in der Form
+„753, patch 1100, changelist 2200000“; ein Text in anderer Form erscheint unverändert in der
+Spalte „Kernel“. Noch nicht in den Berichten: IGS und andere Programmversionen
+(`GetVersionInfo` des sapstartsrv), Mindestversionen und eine Historie.
+
 ### Status aktualisieren
 
 Der Knopf „Status aktualisieren“ (Systemseite und Landscape-Liste) fragt den sapstartsrv aller
@@ -1047,6 +1075,7 @@ keine Inventardaten.
 | GET | `/api/activities/{id}` | Aktivität mit Protokoll (Einträge mit `event`, `subject`, `data` für den Zeitplan) und `options` (Einstellungen der Massenoperation bzw. Beschreibung und Parameter einer eigenen Operation); bei einer Massenoperation mit `children` |
 | GET | `/api/operations` | Katalog der Operationen, die der eigene Benutzer ausführen darf, eigene mit Parametern |
 | GET | `/api/landscape` | alles, was die Landscape zeigt: Systeme mit Instanzen, Status und laufender Aktivität, Hosts, Pools, die Operationen des Benutzers |
+| GET | `/api/reports` | Hosts, Instanzen, Datenbanken und Systeme mit ihren Versionen für die Berichte (ab Viewer) |
 | GET | `/api/overview` | die Übersicht: Kennzahlen, Spalten (Stufen), Pools, Systeme mit Instanzen, „Braucht Aufmerksamkeit“ nach den Regeln und den Ausnahmen des Benutzers |
 | GET, PUT | `/api/attention-rules` | Regeln von „Braucht Aufmerksamkeit“ lesen bzw. ändern (nur Admin): `{"rules": {"failed_activities": {"hours": 24, "hide_operations": ["read_logs"]}}}` |
 | GET, PUT | `/api/me/attention` | eigene Ausnahmen: `{"disabled_rules": [], "hidden_systems": [], "hidden_pools": []}` |

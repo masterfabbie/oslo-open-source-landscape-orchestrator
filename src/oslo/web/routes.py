@@ -166,6 +166,15 @@ SECTIONS: dict[str, dict[str, Any]] = {
             ("/operations/schedules", "tab.schedules", Role.OPERATOR),
         ],
     },
+    "/reports": {
+        "title": "nav.reports",
+        "items": [
+            ("/reports/hosts", "tab.hosts", Role.VIEWER),
+            ("/reports/instances", "rep.instances", Role.VIEWER),
+            ("/reports/databases", "rep.databases", Role.VIEWER),
+            ("/reports/systems", "tab.systems", Role.VIEWER),
+        ],
+    },
     "/administration": {
         "title": "nav.administration",
         "items": [
@@ -453,6 +462,23 @@ async def activity_detail(
     """Live view of an activity (frontend/src/activity)."""
     await _exists(session, Activity, activity_id)
     return app_page(request, user, "activity", "activity.title", activity_id=activity_id)
+
+
+REPORTS = ("hosts", "instances", "databases", "systems")
+
+
+@pages.get("/reports")
+async def reports() -> Response:
+    """The reports start with the hosts."""
+    return _go("/reports/hosts")
+
+
+@pages.get("/reports/{report}")
+async def report(request: Request, report: str, user: CurrentUser) -> HTMLResponse:
+    """Versions of hosts, instances, databases or systems (frontend/src/reports)."""
+    if report not in REPORTS:
+        raise HTTPException(404, "Not found")
+    return app_page(request, user, "reports", "nav.reports", page=report)
 
 
 @pages.get("/configuration")

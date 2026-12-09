@@ -1,0 +1,1 @@
+var e=[`sandbox`,`development`,`quality`,`preprod`,`production`];export{e as t};

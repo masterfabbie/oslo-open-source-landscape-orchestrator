@@ -102,6 +102,7 @@ Alles liegt unter `src/oslo/`.
 | `filters.py` | Werte der Landscape-Filter; gefiltert wird im Browser (`frontend/src/landscape/filter.ts`) |
 | `landscape.py` | Daten der Landscape-Seite (`landscape_snapshot`), Gesamtstatus eines Systems, laufende Aktivitäten je System und Host, Prozesse einer Instanz live (`read_processes`) |
 | `events.py` | Änderungen als Server-Sent Events (`/api/events`): Fingerabdruck der Datenbank, alle 2 Sekunden geprüft |
+| `reports.py` | Berichte: Versionen von Hosts, Instanzen, Datenbanken, Systemen (`version_report`), Kernel aus `sap_version_info` (`kernel_version`, Annahme) |
 | `status.py` | Status lesen ohne Aktivität: Instanzen eines Systems (Knopf „Status aktualisieren“) und Datenbanken |
 | `custominstances.py` | Dienste und Container (eigene Instanzen): prüfen, speichern, `oslo_unit` aufrufen, erlaubte Einträge eines Hosts |
 | `systems.py` | Systeme als Gruppen von Instanzen: anlegen, zuordnen, entfernen, löschen, Namens- und Zuordnungsvorschläge, abgeleitete „Hängt ab von“-SIDs |
@@ -131,7 +132,8 @@ und Graph-Editor unter `/operations/templates`), `graph.ts` (Anordnung, Vorgäng
 `OperationPicker.tsx`, `Schedules.tsx` (Einplanen). `src/overview/` (Übersicht),
 `src/activities/` (Aktivitäten und Schritte), `src/configuration/` (Hosts, Systeme, Pools),
 `src/operations/` (eigene Operationen), `src/administration/` (Allgemein, Benutzer, Regeln),
-`src/account/` (Mein Konto mit Darstellung). `src/lib/` API-Aufrufe, Texte, Typen, `mount.tsx` (Start einer
+`src/account/` (Mein Konto mit Darstellung), `src/reports/` (Berichte; `report.ts` Filter,
+Sortierung, Zählen, CSV mit Tests). `src/lib/` API-Aufrufe, Texte, Typen, `mount.tsx` (Start einer
 Seite), `forms.tsx` und `forms.css` (Seitenkopf, Formulare, Tags, Zugangsdaten). Ein Stylesheet
 für alle Seiten (`app.css`), gemeinsamer Code in `shared-*.js`.
 
@@ -458,13 +460,13 @@ Wichtige Entwurfsentscheidungen:
   aktiven Fremdschlüsseln das Protokoll per `ON DELETE CASCADE` mitlöschen würde. Der
   Vergleichstest ignoriert deshalb das nicht zurückgelesene `ON DELETE` dieser Spalten.
 - **Aufbau der Oberfläche:** Übersicht (Statusmatrix, „Braucht Aufmerksamkeit“), Landscape (beobachten und bedienen:
-  Systeme, Hosts), Activities (Aktivitäten, Schritte), Configuration (einrichten: Hosts,
+  Systeme, Hosts), Activities (Aktivitäten, Schritte), Berichte (Versionen), Configuration (einrichten: Hosts,
   Systeme, Pools), Operations (eigene Operationen unter `/operations/custom` und
   Operationsvorlagen unter `/operations/templates` nur für Admins, Einplanungen unter
   `/operations/schedules` ab Operator), Administration (Allgemein, Benutzer,
   Regeln für „Braucht Aufmerksamkeit“, Zertifikate, Import/Export), „Mein Konto“ (Passwort, API-Tokens). Menüpunkte deutsch:
-  Übersicht, Landschaft, Aktivitäten, Konfiguration, Operationen, Administration; englisch
-  unverändert (Wunsch des Eigentümers, 2026-11-20).
+  Übersicht, Landschaft, Aktivitäten, Berichte, Konfiguration, Operationen, Administration;
+  englisch unverändert, „Berichte“ heißt dort „Reporting“ (Wunsch des Eigentümers, 2026-11-20).
 - **Bereiche mit Unterbereichen** (Wunsch des Eigentümers nach LaMa-Vorbild): Configuration,
   Operations und Administration haben links eine Seitennavigation (`SECTIONS` in
   `web/routes.py`, gerendert in `base.html`; markiert ist der längste passende Unterbereich;
@@ -652,6 +654,16 @@ Wichtige Entwurfsentscheidungen:
   nicht wirkt. Modus `add`/`update`, nie löschen. Keine Discovery beim Import (Entscheidung des
   Eigentümers); Systeme ohne bekannte Instanz werden abgelehnt. Nach dem Import lädt die API
   Katalog und vertrauenswürdige Zertifikate neu.
+- **Berichte** (Wunsch des Eigentümers, 2026-12-09, Stufe 1: Versionen kennen für
+  Sicherheitspatches): Hauptmenü „Berichte“/„Reporting“ (`/reports/hosts|instances|databases|systems`,
+  ab Viewer, App `reports`, `SECTIONS["/reports"]`). `GET /api/reports` (`reports.version_report`)
+  liefert nur, was die Discovery gespeichert hat; Filter, Sortierung, „Zählen nach“ und CSV
+  (Semikolon, BOM, Schutz vor Formeln) rechnet der Browser (`frontend/src/reports/report.ts`).
+  „Stand vom“ ist die älteste Discovery der angezeigten Zeilen. „Versionen neu lesen“ startet eine
+  Discovery der Hosts als Massenoperation (ab Konfigurator). Kernel aus `mSapVersionInfo`
+  (`753, patch 1100, changelist …` → `7.53 PL1100`, Annahme; der Mock hat dafür
+  `MockInstance.version_info`). Datenbanken einer Instanz zählen beim System der Instanz;
+  „Gemischte Kernel“ ohne Diagnostics Agents. Stufe 2 und 3 siehe ToDo 18 und 19.
 - In `api/app.py` steht bewusst kein `from __future__ import annotations`: FastAPI löst die
   Typangaben der Routen zur Laufzeit auf, und sie verweisen auf lokale Namen.
 
@@ -702,6 +714,8 @@ Wichtige Entwurfsentscheidungen:
   `frontend/src`): Filter mit denselben Fällen wie früher auf dem Server, Auswahllogik,
   Aktionsleiste, Zeitplan (`timeline.test.ts`). Ende-zu-Ende-Tests im Browser gibt es noch
   nicht.
+- Die Berichte testet `tests/test_reports.py` (Fixtures von `test_mass.py`), die Logik im
+  Browser `frontend/src/reports/report.test.ts`.
 - Vorlagen und Einplanungen testet `tests/test_templates.py` (Fixtures von `test_mass.py`),
   die Graph-Logik des Editors `frontend/src/templates/graph.test.ts`.
 - Eigene Operationen testet `tests/test_custom.py` mit den Fixtures von `test_mass.py` und der
@@ -882,6 +896,12 @@ und freigeben lassen:
     2026-11-25, dazu eine Stufe je Host und `OSLO_STAGE`/`OSLO_POOL` für Skripte.
 17. Detailleiste: Knöpfe nach Zustand hervorheben (gewünscht 2026-12-09). Heute ist „Starten“
     immer der Hauptknopf, auch wenn das Ziel schon läuft (z. B. bei einem laufenden Dienst).
+18. Berichte Stufe 2: IGS und andere Programmversionen über `GetVersionInfo` des sapstartsrv
+    (gewünscht 2026-12-09). Vorher am Host prüfen: `sapcontrol -nr <NR> -function GetVersionInfo`
+    (Ausgabe ohne echte Namen), ob `sapadm` die Methode aufrufen darf und wie IGS erscheint.
+19. Berichte Stufe 3: Mindestversionen je Produkt (Kernel, HANA, Host Agent, IGS) mit roter
+    Hervorhebung und Regel für „Braucht Aufmerksamkeit“, dazu eine Historie der Versionswechsel
+    (gewünscht 2026-12-09).
 
 ## Bekannte Lücken
 
