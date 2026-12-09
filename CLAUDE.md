@@ -880,6 +880,8 @@ und freigeben lassen:
 15. Konfiguration: Filter für die Listen der Hosts und Systeme (gewünscht 2026-11-24).
 16. ~~Hosts einem Pool zuordnen können, nicht nur Systeme (gewünscht 2026-11-24).~~ Erledigt
     2026-11-25, dazu eine Stufe je Host und `OSLO_STAGE`/`OSLO_POOL` für Skripte.
+17. Detailleiste: Knöpfe nach Zustand hervorheben (gewünscht 2026-12-09). Heute ist „Starten“
+    immer der Hauptknopf, auch wenn das Ziel schon läuft (z. B. bei einem laufenden Dienst).
 
 ## Bekannte Lücken
 
