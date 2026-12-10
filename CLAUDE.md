@@ -909,6 +909,8 @@ und freigeben lassen:
 19. Berichte Stufe 3: Mindestversionen je Produkt (Kernel, HANA, Host Agent, IGS) mit roter
     Hervorhebung und Regel für „Braucht Aufmerksamkeit“, dazu eine Historie der Versionswechsel
     (gewünscht 2026-12-09).
+20. Konfiguration → Systeme: Auswahl mit „Stufe und Pool setzen“ wie bei den Hosts
+    (gewünscht 2026-12-10).
 
 ## Bekannte Lücken
 
