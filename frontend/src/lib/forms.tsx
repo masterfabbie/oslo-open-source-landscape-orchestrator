@@ -2,7 +2,7 @@
 // page head with create button and tabs, sections, error and notice lines, actions that
 // call the API, tags and credentials.
 
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useApp } from "../landscape/ui";
 import { ApiError } from "./api";
 
@@ -136,6 +136,11 @@ export function ActionForm({
 }) {
   const action = useAction();
   const { t } = useApp();
+  // The form may also be sent from a button far above (search bar of long lists): show the error.
+  const messages = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (action.error) messages.current?.scrollIntoView?.({ block: "nearest" });
+  }, [action.error]);
   return (
     <form
       className={`oslo-form ${className ?? ""}`}
@@ -145,7 +150,9 @@ export function ActionForm({
       }}
     >
       {children}
-      <Messages error={action.error} notice={action.notice} />
+      <div ref={messages}>
+        <Messages error={action.error} notice={action.notice} />
+      </div>
       <div className="oslo-form-buttons">
         <button type="submit" className={danger ? "oslo-danger-outline" : "oslo-primary"} disabled={action.busy}>
           {submit}

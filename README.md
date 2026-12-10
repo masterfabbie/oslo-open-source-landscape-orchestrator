@@ -962,10 +962,16 @@ Statuskästchen) und in der Detailleiste der Instanz im Reiter „Datenbanken“
 Tenant macht das System gelb, auch wenn die HANA-Instanz läuft.
 
 **Suchen und auswählen:** „Nicht zugeordnet“ und „System anlegen“ haben ein Suchfeld über
-Instanz, SID, Typ, Host und Instanz-Hostnamen (alle Wörter müssen passen, z. B. `sap016 E83`),
-„Alle angezeigten auswählen“ und „Auswahl aufheben“; ein Zähler nennt angezeigte und ausgewählte
-Einträge. Ausgewählte bleiben ausgewählt, auch wenn die Suche sie ausblendet. „System anlegen“
-bietet auch nicht zugeordnete Datenbanken an (z. B. die MaxDB eines Content Servers).
+Instanz, SID, Typ, Host und Instanz-Hostnamen (alle Wörter müssen passen, z. B. `sap016 E83`;
+durch Kommas getrennte Teile sind Alternativen, z. B. `sapapp1, sapdb1`), eine Auswahl mehrerer
+Hosts („Hosts“, mit der Zahl der nicht zugeordneten Einträge je Host; die gewählten erscheinen als
+Chips und lassen sich einzeln entfernen), „Alle angezeigten auswählen“ und „Auswahl aufheben“; ein
+Zähler nennt angezeigte und ausgewählte Einträge. Ausgewählte bleiben ausgewählt, auch wenn die
+Suche sie ausblendet. Die Leiste bleibt beim Scrollen oben stehen (nicht auf schmalen
+Bildschirmen) und enthält auch die Knöpfe der Seite („System anlegen“ mit der Zahl der
+ausgewählten, „Vorhandenem System zuordnen“), so muss man in langen Listen nicht ans Ende.
+„System anlegen“ bietet auch nicht zugeordnete Datenbanken an (z. B. die MaxDB eines Content
+Servers); „Alle angezeigten auswählen“ wählt dort auch die angezeigten Datenbanken.
 
 **Dienste und Container (eigene Instanzen)**, angelehnt an „Custom Instances“ in LaMa: ein
 systemd-Dienst (z. B. `scc_daemon.service` eines Cloud Connectors) oder ein Docker-Container auf

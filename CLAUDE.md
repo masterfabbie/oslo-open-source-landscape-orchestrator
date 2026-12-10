@@ -183,7 +183,11 @@ Wichtige Entwurfsentscheidungen:
   Systemstatus (Entscheidung des Eigentümers). `MockDatabase.running=False` stoppt eine
   Datenbank auch bei laufender Instanz. Suche und „Alle angezeigten auswählen“ unter
   „Nicht zugeordnet“ und „System anlegen“ (`frontend/src/lib/search.ts`), dort auch nicht
-  zugeordnete Datenbanken (`SystemCreate.database_ids`).
+  zugeordnete Datenbanken (`SystemCreate.database_ids`). Dazu (Wunsch des Eigentümers,
+  2026-12-10, bei rund 300 nicht zugeordneten Instanzen) Kommas als „oder“ (`matchesQuery`),
+  Auswahl mehrerer Hosts (`HostPicker` in `configuration/Systems.tsx`, `hostCounts`, `onHosts`)
+  und eine klebende Suchleiste mit den Knöpfen der Seite (`.oslo-sticky-bar`; der Knopf oben in
+  „System anlegen“ schickt dasselbe Formular ab, `ActionForm` scrollt zu einem Fehler).
 - **Dienste und Container** (eigene Instanzen, Wunsch des Eigentümers 2026-12-04, Vorbild
   „Custom Instance“ in LaMa: systemd und Docker, kein Skript, Erlaubnisliste am Host, Teil der
   Systemoperationen): Tabelle `custom_instances` (Migration 0019, `models.CustomInstance` mit

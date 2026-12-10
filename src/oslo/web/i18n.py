@@ -1147,8 +1147,15 @@ TEXTS: dict[str, tuple[str, str]] = {
     "db.none_unassigned": ("No unassigned databases.", "Keine nicht zugeordneten Datenbanken."),
     "db.assign": ("Assign", "Zuordnen"),
     "search.unassigned": (
-        "Search instance, SID, type, host …", "Instanz, SID, Typ, Host suchen …"
+        "Search instance, SID, type, host … (comma: or)",
+        "Instanz, SID, Typ, Host suchen … (Komma: oder)",
     ),
+    "search.hosts": ("Hosts", "Hosts"),
+    "search.hosts_filter": ("Find host …", "Host suchen …"),
+    "search.hosts_none": ("No host found.", "Kein Host gefunden."),
+    "search.hosts_all": ("Choose all listed", "Alle gelisteten wählen"),
+    "search.hosts_clear": ("All hosts", "Alle Hosts"),
+    "search.hosts_remove": ("Remove host from filter", "Host aus dem Filter entfernen"),
     "search.select_shown": ("Select all shown", "Alle angezeigten auswählen"),
     "search.clear": ("Clear selection", "Auswahl aufheben"),
     "search.count": (

@@ -3,9 +3,9 @@
 // instances, dependencies, credentials per SID, delete).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { matchesWords, selectShown } from "../lib/search";
+import { hostCounts, matchesQuery, onHosts, selectShown } from "../lib/search";
 import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
@@ -55,28 +55,96 @@ function InstanceType({ instance }: { instance: InstanceInfo }) {
   return <>{instance.type_key ? t(instance.type_key) : (instance.features ?? "")}</>;
 }
 
-/** Search field with "select all shown" for the lists of unassigned instances and databases.
+/** Choice of several hosts for the lists of unassigned entries, with the number of entries
+ * per host. Closes on a click outside. */
+function HostPicker({
+  hosts,
+  chosen,
+  onChange,
+}: {
+  hosts: { id: number; name: string; count: number }[];
+  chosen: number[];
+  onChange: (hostIds: number[]) => void;
+}) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const toggle = (id: number) => onChange(chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]);
+  const listed = hosts.filter((h) => matchesQuery(filter, [h.name]));
+  return (
+    <div className="oslo-hostpicker" ref={ref}>
+      <button type="button" className="oslo-secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t("search.hosts")}
+        {chosen.length ? ` (${chosen.length})` : ""} ▾
+      </button>
+      {open && (
+        <div className="oslo-hostpicker-menu">
+          <input type="search" value={filter} placeholder={t("search.hosts_filter")} aria-label={t("search.hosts_filter")} autoFocus onChange={(e) => setFilter(e.target.value)} />
+          <div className="oslo-hostpicker-list">
+            {listed.map((h) => (
+              <label key={h.id}>
+                <input type="checkbox" checked={chosen.includes(h.id)} onChange={() => toggle(h.id)} />
+                <span>{h.name}</span>
+                <span className="oslo-muted">{h.count}</span>
+              </label>
+            ))}
+            {!listed.length && <p className="oslo-muted">{t("search.hosts_none")}</p>}
+          </div>
+          <div className="oslo-hostpicker-buttons">
+            <button type="button" className="link" disabled={!listed.length} onClick={() => onChange(selectShown(chosen, listed.map((h) => h.id)))}>
+              {t("search.hosts_all")}
+            </button>
+            <button type="button" className="link" disabled={!chosen.length} onClick={() => onChange([])}>
+              {t("search.hosts_clear")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Search field, choice of hosts and "select all shown" for the lists of unassigned instances
+ * and databases; stays at the top while scrolling, with the actions of the page (children).
  * Chosen entries stay chosen while the search hides them; the counter tells. */
 function SearchBar({
   query,
   onQuery,
+  hosts,
+  hostIds,
+  onHosts,
   shown,
   total,
   chosen,
   onSelectShown,
   onClear,
+  children,
 }: {
   query: string;
   onQuery: (query: string) => void;
+  hosts: { id: number; name: string; count: number }[];
+  hostIds: number[];
+  onHosts: (hostIds: number[]) => void;
   shown: number;
   total: number;
   chosen: number;
   onSelectShown: () => void;
   onClear: () => void;
+  children?: ReactNode;
 }) {
   const { t } = useApp();
+  const names = new Map(hosts.map((h) => [h.id, h.name]));
   return (
-    <div className="oslo-searchbar">
+    <div className="oslo-searchbar oslo-sticky-bar">
       <input
         type="search"
         value={query}
@@ -84,6 +152,7 @@ function SearchBar({
         aria-label={t("ui.search")}
         onChange={(e) => onQuery(e.target.value)}
       />
+      <HostPicker hosts={hosts} chosen={hostIds} onChange={onHosts} />
       <button type="button" className="oslo-secondary" disabled={!shown} onClick={onSelectShown}>
         {t("search.select_shown")}
       </button>
@@ -91,6 +160,16 @@ function SearchBar({
         {t("search.clear")}
       </button>
       <span className="oslo-muted">{t("search.count", { shown, total, chosen })}</span>
+      {children && <span className="oslo-searchbar-actions">{children}</span>}
+      {hostIds.length > 0 && (
+        <span className="oslo-host-chips">
+          {hostIds.map((id) => (
+            <button key={id} type="button" className="oslo-host-chip" title={t("search.hosts_remove")} onClick={() => onHosts(hostIds.filter((h) => h !== id))}>
+              {names.get(id) ?? `#${id}`} ×
+            </button>
+          ))}
+        </span>
+      )}
     </div>
   );
 }
@@ -271,18 +350,51 @@ export function UnassignedPage() {
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const systemName = new Map((systems.data ?? []).map((s) => [s.id, s.name]));
   const [query, setQuery] = useState("");
+  const [hostIds, setHostIds] = useState<number[]>([]);
   const all = (instances.data ?? []).filter((i) => i.system_id === null);
-  const rows = all.filter((i) => matchesWords(query, instanceFields(i, hostName.get(i.host_id), t)));
+  const rows = all.filter((i) => onHosts(hostIds, i.host_id) && matchesQuery(query, instanceFields(i, hostName.get(i.host_id), t)));
   const databases = useQuery({
     queryKey: ["databases", "unassigned"],
     queryFn: () => api<DatabaseInfo[]>("/databases?unassigned=true"),
   });
+  const hostList = hostCounts([...all, ...(databases.data ?? [])], (id) => hostName.get(id) ?? `#${id}`);
   const assign = (systemId: number, ids: number[]) =>
     action.run(async () => {
       await api(`/systems/${systemId}/instances`, { method: "POST", body: { instance_ids: ids } });
       setChosen([]);
       await queries.invalidateQueries();
     }, t("notice.instances_assigned"));
+
+  const actions = (
+    <>
+      <a
+        className={`button-primary${chosen.length ? "" : " oslo-disabled"}`}
+        aria-disabled={!chosen.length}
+        href={`${LIST}/new?${chosen.map((c) => `instance_id=${c}`).join("&")}`}
+      >
+        {t("system.create")}
+        {chosen.length ? ` (${chosen.length})` : ""}
+      </a>
+      {(systems.data?.length ?? 0) > 0 && (
+        <>
+          <label className="oslo-inline">
+            {t("field.system")}
+            <select value={target} onChange={(e) => setTarget(e.target.value ? Number(e.target.value) : "")}>
+              <option value="">–</option>
+              {systems.data?.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="oslo-secondary" disabled={!chosen.length || target === "" || action.busy} onClick={() => target !== "" && void assign(target, chosen).then(() => window.scrollTo({ top: 0 }))}>
+            {t("system.assign")}
+          </button>
+        </>
+      )}
+    </>
+  );
 
   return (
     <div className="oslo-page">
@@ -297,7 +409,12 @@ export function UnassignedPage() {
           chosen={chosen.length}
           onSelectShown={() => setChosen(selectShown(chosen, rows.map((i) => i.id)))}
           onClear={() => setChosen([])}
-        />
+          hosts={hostList}
+          hostIds={hostIds}
+          onHosts={setHostIds}
+        >
+          {actions}
+        </SearchBar>
       )}
       {instances.isPending ? (
         <p className="oslo-muted">{t("ui.loading")}</p>
@@ -350,37 +467,11 @@ export function UnassignedPage() {
               </tbody>
             </table>
           </div>
-          <div className="oslo-form-buttons">
-            <a
-              className={`button-primary${chosen.length ? "" : " oslo-disabled"}`}
-              aria-disabled={!chosen.length}
-              href={`${LIST}/new?${chosen.map((c) => `instance_id=${c}`).join("&")}`}
-            >
-              {t("system.create")}
-            </a>
-            {(systems.data?.length ?? 0) > 0 && (
-              <>
-                <label className="oslo-inline">
-                  {t("field.system")}
-                  <select value={target} onChange={(e) => setTarget(e.target.value ? Number(e.target.value) : "")}>
-                    <option value="">–</option>
-                    {systems.data?.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="button" className="oslo-secondary" disabled={!chosen.length || target === "" || action.busy} onClick={() => target !== "" && void assign(target, chosen)}>
-                  {t("system.assign")}
-                </button>
-              </>
-            )}
-          </div>
+          <div className="oslo-form-buttons">{actions}</div>
         </>
       )}
       <UnassignedDatabases
-        databases={(databases.data ?? []).filter((d) => matchesWords(query, databaseFields(d)))}
+        databases={(databases.data ?? []).filter((d) => onHosts(hostIds, d.host_id) && matchesQuery(query, databaseFields(d)))}
         systems={systems.data ?? []}
       />
     </div>
@@ -479,6 +570,7 @@ export function SystemNewPage() {
   const [stage, setStage] = useState("");
   const hostName = new Map((hosts.data ?? []).map((h) => [h.id, h.name]));
   const [query, setQuery] = useState("");
+  const [hostIds, setHostIds] = useState<number[]>([]);
   const [chosenDbs, setChosenDbs] = useState<number[]>([]);
   const [customs, setCustoms] = useState<CustomValues[]>([]);
   const [draft, setDraft] = useState<CustomValues>(EMPTY_CUSTOM);
@@ -488,8 +580,10 @@ export function SystemNewPage() {
     queryFn: () => api<DatabaseInfo[]>("/databases?unassigned=true"),
   });
   const all = (instances.data ?? []).filter((i) => i.system_id === null);
-  const rows = all.filter((i) => matchesWords(query, instanceFields(i, hostName.get(i.host_id), t)));
-  const dbRows = (unassignedDbs.data ?? []).filter((d) => matchesWords(query, databaseFields(d)));
+  const allDbs = unassignedDbs.data ?? [];
+  const rows = all.filter((i) => onHosts(hostIds, i.host_id) && matchesQuery(query, instanceFields(i, hostName.get(i.host_id), t)));
+  const dbRows = allDbs.filter((d) => onHosts(hostIds, d.host_id) && matchesQuery(query, databaseFields(d)));
+  const hostList = hostCounts([...all, ...allDbs], (id) => hostName.get(id) ?? `#${id}`);
 
   // The name follows the suggestion (SID of the application instances) until it is typed.
   useEffect(() => {
@@ -562,12 +656,25 @@ export function SystemNewPage() {
             <SearchBar
               query={query}
               onQuery={setQuery}
-              shown={rows.length}
-              total={all.length}
-              chosen={chosen.length}
-              onSelectShown={() => setChosen(selectShown(chosen, rows.map((i) => i.id)))}
-              onClear={() => setChosen([])}
-            />
+              shown={rows.length + dbRows.length}
+              total={all.length + allDbs.length}
+              chosen={chosen.length + chosenDbs.length}
+              onSelectShown={() => {
+                setChosen(selectShown(chosen, rows.map((i) => i.id)));
+                setChosenDbs(selectShown(chosenDbs, dbRows.map((d) => d.id)));
+              }}
+              onClear={() => {
+                setChosen([]);
+                setChosenDbs([]);
+              }}
+              hosts={hostList}
+              hostIds={hostIds}
+              onHosts={setHostIds}
+            >
+              <button type="submit" className="oslo-primary">
+                {t("system.create_title")}
+              </button>
+            </SearchBar>
             <div className="oslo-table-wrap">
               <table className="oslo-table oslo-compact">
                 <thead>
