@@ -22,7 +22,7 @@ import { OperationMenus } from "./OperationMenus";
 import type { Selection } from "./selection";
 import { Tags } from "./SystemsTable";
 import type { Toast } from "./Toasts";
-import { StatusBadge, StatusDot, formatTime, useApp } from "./ui";
+import { BundleBadge, StatusBadge, StatusDot, formatTime, useApp } from "./ui";
 
 type Run = (op: OperationDef, selection: Selection) => void;
 
@@ -488,6 +488,10 @@ export function HostDrawer({
         <dd className="oslo-mono">{host.address}</dd>
         <dt>{t("field.hostagent")}</dt>
         <dd>{host.hostagent_version ?? "–"}</dd>
+        <dt>{t("bundle.on_host")}</dt>
+        <dd>
+          <BundleBadge host={host} />
+        </dd>
         <dt>{t("field.os")}</dt>
         <dd>
           {host.os ?? "–"}

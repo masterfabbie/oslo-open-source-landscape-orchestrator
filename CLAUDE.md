@@ -930,8 +930,9 @@ und freigeben lassen:
 12. ~~Pools bearbeiten (Name, Beschreibung).~~ Erledigt 2026-11-22.
 13. HTTPS zum Instanz-Agent (sapstartsrv, Port 5NN14) als Einstellung je System oder Instanz,
     mit eigener Zertifikatsprüfung (gewünscht 2026-11-22).
-14. Landschaft → Hosts: Version des Bündels der OSLO-Operationen je Host anzeigen (mit Zustand,
-    gewünscht 2026-11-24).
+14. ~~Landschaft → Hosts: Version und Zustand des Bündels der OSLO-Operationen je Host (gewünscht
+    2026-11-24).~~ Erledigt 2026-12-24 (Spalte, Filter `hbundle`, Detailleiste; `BundleBadge` in
+    `frontend/src/landscape/ui.tsx`).
 15. ~~Konfiguration: Filter für die Listen der Hosts und Systeme (gewünscht 2026-11-24).~~
     Erledigt 2026-12-09 (Hosts mit Auswahl, Stufe und Pool setzen, Discovery).
 16. ~~Hosts einem Pool zuordnen können, nicht nur Systeme (gewünscht 2026-11-24).~~ Erledigt

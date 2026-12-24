@@ -505,7 +505,7 @@ REST-API; ohne JavaScript zeigen sie nur einen Hinweis.
   Seite neu aufzubauen; Auswahl, Filter und offene Systeme bleiben erhalten.
 - **Filter:** Suchfeld (Taste `/`) für System, Beschreibung, SID, Instanz, Host und Tags;
   dazu Listen für Status, Pool, Instanztyp, Tags und Host-Tags (Hosts: Erreichbar, Host
-  Agent, Tags, Pool, Stufe). Innerhalb eines Filters reicht ein Treffer (Pool A oder B, Tag `dev` oder
+  Agent, Tags, Pool, Stufe, Zustand der OSLO-Operationen). Innerhalb eines Filters reicht ein Treffer (Pool A oder B, Tag `dev` oder
   `sla=2`; `sla` passt zu jedem Wert), alle gesetzten Filter müssen zutreffen. Mit dem Filter
   „Instanztyp“ sind die passenden Systeme aufgeklappt und zeigen nur die passenden Instanzen,
   z. B. um alle ABAP-Anwendungsserver auszuwählen. Die Filter stehen in der Adresse; eine
@@ -752,8 +752,8 @@ Einstellung in `host_profile`). Deshalb holen sich die Hosts das Bündel selbst:
    Es installiert die Operationen nach `/usr/sap/hostctrl/exe/operations.d` (`oslo_*.conf`
    und das Verzeichnis `oslo/`), dazu den öffentlichen Schlüssel und `oslo.cfg` mit der
    Adresse von OSLO.
-5. **Prüfen:** Jede Discovery ruft `oslo_version` auf. Host-Seite und
-   Administration → OSLO-Operationen zeigen je Host „aktuell“, „veraltet“, „verändert“ oder
+5. **Prüfen:** Jede Discovery ruft `oslo_version` auf. Landscape → Hosts (Spalte und Filter
+   „OSLO-Operationen“, mit Version), Host-Seite und Administration → OSLO-Operationen zeigen je Host „aktuell“, „veraltet“, „verändert“ oder
    „nicht installiert“; die Regel „Hosts mit veralteten OSLO-Operationen“ meldet sie unter
    „Braucht Aufmerksamkeit“ (nur, wenn ein Bündel aktiv ist).
 6. **Aktualisieren:** die eingebaute Host-Operation „OSLO-Operationen aktualisieren“ (nur

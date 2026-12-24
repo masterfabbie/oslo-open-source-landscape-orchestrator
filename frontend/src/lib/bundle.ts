@@ -27,3 +27,5 @@ export const BUNDLE_BADGE: Record<BundleState, string> = {
   current: "green",
   installed: "gray",
 };
+
+export const BUNDLE_STATES = Object.keys(BUNDLE_BADGE) as BundleState[];

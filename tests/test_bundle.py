@@ -323,6 +323,9 @@ async def test_version_check_and_update(app, api, landscape):
     # A file changed by hand shows at the next discovery; an update repairs it.
     sapapp1.bundle_modified = True
     assert (await discover(api))["bundle_integrity"] == "modified"
+    row = next(h for h in (await api.get("/api/landscape")).json()["hosts"] if h["id"] == 1)
+    assert (row["bundle_state"], row["bundle_version"]) == ("modified", "1.0.0")
+    assert row["bundle_checked_at"].endswith("+00:00") or row["bundle_checked_at"].endswith("Z")
     assert (await update(app, api, [1]))["status"] == "SUCCEEDED"
 
     # A host that trusts another key refuses the bundle.

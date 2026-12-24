@@ -19,10 +19,11 @@ export interface HostFilter {
   htag: string[];
   hpool: string[]; // pool ids as text, "none" for hosts without pool
   hstage: string[]; // stages, "none" for hosts without stage
+  hbundle: string[]; // states of the OSLO operations (lib/bundle.ts)
 }
 
 export const SYSTEM_FILTER_KEYS = ["status", "pool", "type", "tag", "hosttag"] as const;
-export const HOST_FILTER_KEYS = ["reach", "agent", "htag", "hpool", "hstage"] as const;
+export const HOST_FILTER_KEYS = ["reach", "agent", "htag", "hpool", "hstage", "hbundle"] as const;
 
 const contains = (value: string | null | undefined, q: string) =>
   !!value && value.toLowerCase().includes(q);
@@ -32,7 +33,7 @@ export function emptySystemFilter(): SystemFilter {
 }
 
 export function emptyHostFilter(): HostFilter {
-  return { q: "", reach: [], agent: [], htag: [], hpool: [], hstage: [] };
+  return { q: "", reach: [], agent: [], htag: [], hpool: [], hstage: [], hbundle: [] };
 }
 
 function tagMatches(tags: string[], wanted: string[]): boolean {
@@ -85,6 +86,7 @@ export function filterHosts(hosts: HostRow[], f: HostFilter): HostRow[] {
     if (f.htag.length && !tagMatches(h.tags, f.htag)) return false;
     if (f.hpool.length && !f.hpool.includes(h.pool ? String(h.pool.id) : "none")) return false;
     if (f.hstage.length && !f.hstage.includes(h.stage ?? "none")) return false;
+    if (f.hbundle.length && !f.hbundle.includes(h.bundle_state ?? "unknown")) return false;
     if (q && !(contains(h.name, q) || contains(h.address, q) || contains(h.os, q) || h.tags.some((t) => contains(t, q))))
       return false;
     return true;

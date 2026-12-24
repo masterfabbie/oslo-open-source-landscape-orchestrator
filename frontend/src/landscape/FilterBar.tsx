@@ -1,6 +1,7 @@
 // Search field and filter chips. Each chip opens a small list to tick values.
 
 import { useEffect, useRef } from "react";
+import { BUNDLE_STATES } from "../lib/bundle";
 import type { Snapshot } from "../lib/types";
 import { type HostFilter, type SystemFilter, tagOptions } from "./filter";
 import { useApp } from "./ui";
@@ -81,6 +82,14 @@ export function FilterBar({ kind, filter, onChange, snapshot, summary }: Props) 
             key: "hstage",
             label: t("filter.stage"),
             options: [...STAGES.map((s) => ({ value: s, label: t(`stage.${s}`) })), { value: "none", label: t("stage.none") }],
+          },
+          {
+            // Only the states that occur, and those already chosen (from a link).
+            key: "hbundle",
+            label: t("bundle.on_host"),
+            options: BUNDLE_STATES.filter(
+              (s) => (filter as HostFilter).hbundle.includes(s) || snapshot.hosts.some((h) => (h.bundle_state ?? "unknown") === s),
+            ).map((s) => ({ value: s, label: t(`bundle.state.${s}`) })),
           },
         ];
 

@@ -1,5 +1,7 @@
 // Shapes of the API responses the interface uses (see landscape.py and api/schemas.py).
 
+import type { BundleState } from "./bundle";
+
 export type TargetType = "SYSTEM" | "INSTANCE" | "HOST";
 
 export interface ActivityRef {
@@ -90,7 +92,9 @@ export interface HostRow {
   instance_count: number;
   activity: ActivityRef | null;
   // OSLO operations on the host compared with the active bundle (lib/bundle.ts).
-  bundle_state?: string;
+  bundle_state?: BundleState;
+  bundle_version?: string | null;
+  bundle_checked_at?: string | null;
   stage?: string | null;
   pool?: { id: number; name: string } | null;
 }

@@ -2,7 +2,7 @@ import type { HostRow, TargetType } from "../lib/types";
 import { reachOf } from "./filter";
 import type { Selection } from "./selection";
 import { Tags } from "./SystemsTable";
-import { StatusBadge, formatTime, useApp } from "./ui";
+import { BundleBadge, StatusBadge, formatTime, useApp } from "./ui";
 
 interface Props {
   rows: HostRow[];
@@ -33,6 +33,7 @@ export function HostsTable({ rows, selection, onSelect, onOpen, openId }: Props)
             <th>{t("field.host")}</th>
             <th>{t("field.reachable")}</th>
             <th>{t("field.hostagent")}</th>
+            <th>{t("bundle.on_host")}</th>
             <th>{t("field.os")}</th>
             <th>{t("field.instances")}</th>
             <th>{t("field.pool")}</th>
@@ -65,6 +66,9 @@ export function HostsTable({ rows, selection, onSelect, onOpen, openId }: Props)
                 <StatusBadge status={reachOf(host)} prefix="reach" />
               </td>
               <td>{host.hostagent_version ?? ""}</td>
+              <td>
+                <BundleBadge host={host} />
+              </td>
               <td title={host.os_kernel && host.os_kernel !== host.os ? host.os_kernel : undefined}>{host.os ?? ""}</td>
               <td>{host.instance_count}</td>
               <td>{host.pool?.name ?? ""}</td>

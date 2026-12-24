@@ -56,6 +56,17 @@ describe("host filters", () => {
     expect(names({ hstage: ["development", "none"] })).toEqual(["sapapp1", "sapdb1"]);
     expect(names({ hstage: ["production"] })).toEqual([]);
   });
+  it("filters by the state of the OSLO operations", () => {
+    const hosts = [
+      { ...SNAPSHOT.hosts[0], bundle_state: "outdated" as const },
+      { ...SNAPSHOT.hosts[1], bundle_state: undefined },
+    ];
+    const found = (hbundle: string[]) => filterHosts(hosts, { ...emptyHostFilter(), hbundle }).map((h) => h.name);
+    expect(found(["outdated"])).toEqual(["sapapp1"]);
+    expect(found(["unknown"])).toEqual(["sapdb1"]);
+    expect(found(["current"])).toEqual([]);
+    expect(found(["outdated", "unknown"])).toHaveLength(2);
+  });
 });
 
 describe("address", () => {
