@@ -469,12 +469,18 @@ Wichtige Entwurfsentscheidungen:
   `register`, `unregister`, `reregister` für Instanzen (`OperationKind` REGISTER usw., Rolle
   Operator, auch als Massenoperation und Vorlagenschritt). Sie rufen am Host Agent
   `RegisterInstanceService` bzw. `UnregisterInstanceService` synchron (Timeout -1) mit SID,
-  Nummer und `mHostname`; die Zeilen der Antwort kommen ins Protokoll. Abmelden und neu
-  Registrieren werden abgelehnt, solange ein Prozess der Instanz nicht gestoppt ist; antwortet
-  der sapstartsrv nicht, geht es weiter. Nach dem Registrieren wartet OSLO, bis der sapstartsrv
-  antwortet (`_service_operation`). Der Mock bildet das mit `MockInstance.service_running`
-  nach (abgemeldet: Verbindung abgelehnt). Annahme: `sapadm` darf beide Methoden per SOAP
-  aufrufen (geprüft ist nur `saphostctrl` als root).
+  Nummer und `mHostname`; die Zeilen der Antwort kommen ins Protokoll. Vor
+  Abmelden und neu Registrieren prüft `_check_stopped` (ToDo 11, 2026-12-24), ob die Instanz
+  gestoppt ist: Prozessliste des sapstartsrv; nur bei abgelehnter Verbindung
+  (`SoapConnectionError.refused`, sucht `ConnectionRefusedError` in der Ursachenkette)
+  stattdessen `ListInstances` mit `S-RUNNING` am Host Agent; jeder andere Fehler (Zeitüberschreitung,
+  Anmeldung) bricht ab, bei Zeitüberschreitung mit Verweis auf den forcierten Neustart. Kein
+  „trotzdem ausführen“. Annahme: ob ein echter Host Agent eine Instanz mit abgestürztem
+  sapstartsrv noch als laufend nennt. Registrieren prüft nichts und wartet danach, bis der
+  sapstartsrv antwortet (`_service_operation`). Der Mock bildet das mit
+  `MockInstance.service_running` (abgemeldet: Verbindung abgelehnt) und `service_hangs`
+  (Zeitüberschreitung) nach. Beide Methoden darf `sapadm` per SOAP aufrufen (aus dem Tool
+  geprüft, 2026-11-21 und 2026-12-02).
 - **Host-Operationen** (bisher nur Discovery) laufen als Aktivität mit `host_id`; je Host
   höchstens eine gleichzeitig.
 - **Migration 0004** fügt Spalten mit Fremdschlüssel per `ALTER TABLE … REFERENCES` an, weil
@@ -854,7 +860,7 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
   Zugangsdaten des Hosts. Neu registrieren lief bei einer Instanz mit laufenden Prozessen
   trotzdem durch; vermutlich scheiterte die Abfrage von `GetProcessList` und OSLO ging weiter wie
   bei einem nicht antwortenden sapstartsrv. Ausführlicher Test durch den Eigentümer steht aus,
-  Korrektur vorgeschlagen (ToDo 11).
+  Korrektur seit 2026-12-24 (ToDo 11), am echten Host noch nicht geprüft.
 - **`DeployConfiguration`** (2026-11-23, per `saphostctrl` als root und per SOAP mit `curl`):
   abgelehnt mit „Remote deployment not permitted“; eine Einstellung dafür war in `host_profile`
   nicht zu finden. Laut WSDL nimmt die Webmethode den Inhalt zeilenweise an
@@ -922,11 +928,8 @@ und freigeben lassen:
     Erledigt 2026-11-23 (signiertes Bündel, siehe „OSLO-Operationen“). Neustart des Instanz-Agents
     (normal und forciert) im Bündel seit 2026-11-25 (`operations.json`), beides am
     2026-12-02 an einem echten Host geprüft.
-11. Prüfung vor dem Neu-Registrieren des Instanz-Agents festlegen (heute: Abbruch, solange ein
-    Prozess der Instanz läuft; gewünscht 2026-11-21). Am Host lief Neu registrieren trotz
-    laufender Prozesse durch; am 2026-12-02 brach es bei laufender Instanz richtig ab. Offen
-    bleibt der Fall eines nicht antwortenden sapstartsrv. Vorschlag: nur bei abgelehnter Verbindung weitermachen, sonst
-    abbrechen; zusätzlich `ListInstances` mit `S-RUNNING` am Host Agent prüfen.
+11. ~~Prüfung vor dem Neu-Registrieren des Instanz-Agents festlegen (gewünscht 2026-11-21).~~
+    Erledigt 2026-12-24 (`_check_stopped`); Test am echten Host steht aus (ToTest T31).
 12. ~~Pools bearbeiten (Name, Beschreibung).~~ Erledigt 2026-11-22.
 13. HTTPS zum Instanz-Agent (sapstartsrv, Port 5NN14) als Einstellung je System oder Instanz,
     mit eigener Zertifikatsprüfung (gewünscht 2026-11-22).

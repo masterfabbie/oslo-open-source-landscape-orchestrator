@@ -36,9 +36,8 @@ from .clients import (
     SoapConnectionError,
     SoapError,
     SoapFaultError,
-    SoapProtocolError,
 )
-from .clients.hostagent import FAULT_TIMEOUT, OperationFault, OperationResult
+from .clients.hostagent import FAULT_TIMEOUT, InstanceStatus, OperationFault, OperationResult
 from .clients.sapcontrol import StateColor
 from .connections import ClientFactory
 from .crypto import SecretError
@@ -1884,9 +1883,8 @@ class OperationRunner:
         host agent (RegisterInstanceService, UnregisterInstanceService; both wait).
 
         Unregistering stops the sapstartsrv, not the instance; it is refused while a
-        process of the instance runs (the instance could no longer be controlled). If the
-        sapstartsrv does not answer, it goes ahead. After registering, it waits until the
-        sapstartsrv answers.
+        process of the instance runs (the instance could no longer be controlled) or may run
+        (see _check_stopped). After registering, it waits until the sapstartsrv answers.
         """
         instance = await session.scalar(
             select(Instance)
@@ -1904,15 +1902,7 @@ class OperationRunner:
             subject=label,
         )
         if kind in (OperationKind.UNREGISTER, OperationKind.REREGISTER):
-            running = await self._running_processes(instance)
-            if running is None:
-                await self._log(
-                    session, activity, "sapstartsrv does not answer; going ahead", subject=label
-                )
-            elif running:
-                message = "Processes of the instance are still running: " + ", ".join(running)
-                await self._log_error(session, activity, message, label)
-                raise OperationFailedError(f"{label}: {message}")
+            await self._check_stopped(session, activity, instance)
             await self._service_call(session, activity, instance, register=False)
             instance.last_status = STATUS_UNKNOWN
             instance.status_checked_at = _now()
@@ -1923,16 +1913,68 @@ class OperationRunner:
             session, activity, f"Instance agent of {label}: done", event="op_done", subject=label
         )
 
-    async def _running_processes(self, instance: Instance) -> list[str] | None:
-        """Names of processes that are not stopped; None if the sapstartsrv does not answer."""
+    async def _check_stopped(
+        self, session: AsyncSession, activity: Activity, instance: Instance
+    ) -> None:
+        """Fail unless the instance is stopped, as far as OSLO can tell.
+
+        The sapstartsrv is asked for its processes. Only if nobody listens on its port (it is
+        not registered or not running) the host agent is asked instead. Any other error, such
+        as a timeout or rejected credentials, says nothing about the processes: fail.
+        """
+        label = instance.label
         try:
             async with self._clients.sapcontrol(
                 instance.host, int(instance.number), instance.sid
             ) as sapcontrol:
                 processes = await sapcontrol.get_process_list()
-        except (SoapConnectionError, SoapFaultError, SoapProtocolError):
-            return None
-        return [p.name for p in processes if p.dispstatus is not StateColor.GRAY]
+        except SoapError as exc:
+            if not (isinstance(exc, SoapConnectionError) and exc.refused):
+                message = f"Cannot tell whether the instance is stopped: {exc}"
+                if isinstance(exc, SoapConnectionError) and exc.timed_out:
+                    message += (
+                        '. If the instance agent hangs, run "Restart instance agent (forced)" first'
+                    )
+                await self._log_error(session, activity, message, label)
+                raise OperationFailedError(f"{label}: {message}") from exc
+        else:
+            running = [p.name for p in processes if p.dispstatus is not StateColor.GRAY]
+            if running:
+                message = "Processes of the instance are still running: " + ", ".join(running)
+                await self._log_error(session, activity, message, label)
+                raise OperationFailedError(f"{label}: {message}")
+            return
+        await self._log(
+            session,
+            activity,
+            "sapstartsrv is not running; asking the host agent whether the instance runs",
+            subject=label,
+        )
+        # Assumption: it is unknown whether a real host agent still lists an instance as running
+        # when its sapstartsrv has crashed. If not, the operation goes ahead in that case.
+        try:
+            async with self._clients.hostagent(instance.host) as agent:
+                running_instances = await agent.list_instances(InstanceStatus.RUNNING)
+        except SoapError as exc:
+            message = f"Cannot tell whether the instance is stopped: ListInstances failed: {exc}"
+            await self._log_error(session, activity, message, label)
+            raise OperationFailedError(f"{label}: {message}") from exc
+        hostname = (instance.hostname or "").lower()
+        for found in running_instances:
+            if (
+                found.sid == instance.sid.name
+                and found.system_number.zfill(2) == str(instance.number).zfill(2)
+                and (not hostname or not found.hostname or found.hostname.lower() == hostname)
+            ):
+                message = "The host agent reports the instance as running"
+                await self._log_error(session, activity, message, label)
+                raise OperationFailedError(f"{label}: {message}")
+        await self._log(
+            session,
+            activity,
+            "The host agent does not report the instance as running; going ahead",
+            subject=label,
+        )
 
     async def _service_call(
         self, session: AsyncSession, activity: Activity, instance: Instance, *, register: bool

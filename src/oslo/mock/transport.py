@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+
 import httpx
 
 from .apps import create_hostagent_app, create_sapcontrol_app
@@ -38,5 +40,10 @@ class MockLandscapeTransport(httpx.AsyncBaseTransport):
         transport = self._transports.get(port)
         instance = self._instances.get(port)
         if transport is None or (instance is not None and not instance.service_running):
-            raise httpx.ConnectError(f"Connection refused: port {request.url.port}")
+            message = f"Connection refused: port {request.url.port}"
+            raise httpx.ConnectError(message) from ConnectionRefusedError(
+                errno.ECONNREFUSED, message
+            )
+        if instance is not None and instance.service_hangs:
+            raise httpx.ReadTimeout("timed out")
         return await transport.handle_async_request(request)

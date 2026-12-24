@@ -161,6 +161,7 @@ Bestätigt mit einem echten Host, auf dem ein ABAP-System und eine HANA-Datenban
 Noch nicht gegen echte Hosts getestet:
 
 - HTTPS zum sapstartsrv (Port 5NN14)
+- die Prüfung vor Abmelden und neu Registrieren bei hängendem oder abgestürztem sapstartsrv
 
 Nicht Teil der ersten Version: Verschieben von Instanzen (Adaptive Computing) und Hooks.
 
@@ -649,9 +650,21 @@ Schritt einer Vorlage). Sie laufen über den Host Agent (`RegisterInstanceServic
 | Instanz-Agent neu registrieren | abmelden, dann registrieren |
 
 Abmelden und neu Registrieren werden abgelehnt, solange ein Prozess der Instanz läuft (sie wäre
-dann nicht mehr steuerbar). Antwortet der sapstartsrv gar nicht, z. B. bei einem neuen System,
-geht es weiter. Annahme: `sapadm` darf beide Methoden aufrufen; geprüft ist bisher nur
-`saphostctrl` als root.
+dann nicht mehr steuerbar) oder OSLO das nicht feststellen kann:
+
+| Antwort des sapstartsrv | Abmelden, neu Registrieren |
+|---|---|
+| alle Prozesse gestoppt | läuft |
+| ein Prozess läuft | abgelehnt |
+| Verbindung abgelehnt (nicht registriert oder nicht gestartet, z. B. neues System) | OSLO fragt den Host Agent (`ListInstances` mit `S-RUNNING`); nennt er die Instanz oder scheitert die Abfrage: abgelehnt, sonst läuft es |
+| Zeitüberschreitung, Anmeldung abgelehnt, anderer Fehler | abgelehnt, mit Grund im Protokoll |
+
+Hängt der sapstartsrv, hilft zuerst „Instanz-Agent neu starten (forciert)“ aus den
+OSLO-Operationen. Registrieren meldet nichts ab und läuft deshalb ohne Prüfung.
+
+Annahme: Unbekannt ist, ob ein echter Host Agent eine Instanz noch als laufend
+nennt, wenn nur ihr sapstartsrv abgestürzt ist; falls nicht, läuft die Operation in diesem Fall
+trotz laufender Instanz.
 
 ### Eigene Operationen
 

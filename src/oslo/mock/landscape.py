@@ -94,6 +94,8 @@ class MockInstance:
     hostname: str
     # The instance's sapstartsrv is registered and running (it answers on its port).
     service_running: bool = True
+    # It listens but no longer answers (requests time out) until it is restarted.
+    service_hangs: bool = False
     # mSapVersionInfo of ListInstances (the form is an assumption, see reports.kernel_version).
     version_info: str = "753, patch 1100, changelist 2200000"
     # Scheduled transitions, sorted by time. The first entry is the current state.
@@ -363,12 +365,13 @@ class MockLandscape:
         if inst is None:
             return [f"[ERROR]: no instance {sid}/{nr} on this host"], 1
         force = name.endswith("_force")
-        if not force and not inst.service_running:
+        if not force and (inst.service_hangs or not inst.service_running):
             return [
                 f"Restarting the instance agent of {sid}/{nr}",
                 "[ERROR]: RestartService failed",
             ], 1
         inst.service_running = True
+        inst.service_hangs = False
         first = (
             f"Ending the instance agent of {sid}/{nr}"
             if force

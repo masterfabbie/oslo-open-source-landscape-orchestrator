@@ -27,6 +27,27 @@ class SoapError(Exception):
 class SoapConnectionError(SoapError):
     """The service could not be reached or did not answer in time."""
 
+    @property
+    def refused(self) -> bool:
+        """Nobody listens on the port (as opposed to a timeout or an unreachable host)."""
+        return _refused(self.__cause__)
+
+    @property
+    def timed_out(self) -> bool:
+        return isinstance(self.__cause__, httpx.TimeoutException)
+
+
+def _refused(error: BaseException | None) -> bool:
+    """httpx wraps the error of the socket several times. With several addresses for a name,
+    every one of them must have refused."""
+    if error is None:
+        return False
+    if isinstance(error, BaseExceptionGroup):
+        return all(_refused(e) for e in error.exceptions)
+    return isinstance(error, ConnectionRefusedError) or _refused(
+        error.__cause__ or error.__context__
+    )
+
 
 class SoapProtocolError(SoapError):
     """The service answered with something that is not a valid response."""

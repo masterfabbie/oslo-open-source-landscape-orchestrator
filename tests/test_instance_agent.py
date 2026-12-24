@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import socket
+
 import pytest
 
 import test_mass
+from oslo.clients import (
+    HostAgentClient,
+    InvalidCredentialsError,
+    SapControlClient,
+    SoapConnectionError,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -62,11 +70,81 @@ async def test_reregister_is_refused_while_processes_run(app, api):
     assert calls == ["UnregisterInstanceService succeeded", "RegisterInstanceService succeeded"]
 
 
-async def test_unregister_goes_ahead_without_an_answer(app, api, landscape):
+async def test_stopped_instance_without_sapstartsrv_goes_ahead(app, api, landscape):
     landscape.host("sapapp1").instance(1).service_running = False
     result = await run(app, api, "/api/instances/1/unregister")
-    assert result["status"] == "SUCCEEDED"
-    assert "sapstartsrv does not answer; going ahead" in messages(result)
+    assert result["status"] == "SUCCEEDED", messages(result)
+    assert "The host agent does not report the instance as running; going ahead" in messages(result)
+
+
+async def refused(app, api, instance: int, operation: str = "reregister") -> str:
+    result = await run(app, api, f"/api/instances/{instance}/{operation}")
+    assert result["status"] == "FAILED", messages(result)
+    # Nothing was unregistered.
+    assert not any("RegisterInstanceService" in m for m in messages(result))
+    assert not any("sapstartsrv -unreg" in m for m in messages(result))
+    return result["error"]
+
+
+@pytest.mark.parametrize("operation", ["unregister", "reregister"])
+async def test_running_instance_without_sapstartsrv_is_refused(app, api, landscape, operation):
+    await run(app, api, "/api/instances/2/start")
+    landscape.host("sapapp1").instance(0).service_running = False
+    error = await refused(app, api, 2, operation)
+    assert "The host agent reports the instance as running" in error
+
+
+async def test_hanging_sapstartsrv_is_refused(app, api, landscape):
+    agent = landscape.host("sapapp1").instance(1)
+    agent.service_hangs = True
+    error = await refused(app, api, 1)
+    assert "Cannot tell whether the instance is stopped" in error and "timeout" in error
+    assert "Restart instance agent (forced)" in error
+    assert agent.service_running
+    # Registering unregisters nothing and has no check (it waits for the sapstartsrv).
+    agent.service_hangs = False
+    registered = await run(app, api, "/api/instances/1/register")
+    assert registered["status"] == "SUCCEEDED"
+
+
+async def test_error_of_sapstartsrv_is_refused(app, api, monkeypatch):
+    async def denied(self):
+        raise InvalidCredentialsError("Invalid Credentials")
+
+    monkeypatch.setattr(SapControlClient, "get_process_list", denied)
+    error = await refused(app, api, 1)
+    assert "Invalid Credentials" in error and "forced" not in error
+
+
+async def test_failing_host_agent_is_refused(app, api, landscape, monkeypatch):
+    landscape.host("sapapp1").instance(1).service_running = False
+
+    async def broken(self, *args, **kwargs):
+        raise SoapConnectionError("timeout calling ListInstances")
+
+    monkeypatch.setattr(HostAgentClient, "list_instances", broken)
+    assert "ListInstances failed" in await refused(app, api, 1)
+
+
+async def test_only_a_closed_port_counts_as_refused():
+    """With real sockets: the errors of httpx differ from those of the mock."""
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        port = server.getsockname()[1]
+        for host in ("127.0.0.1", "localhost"):  # nobody listens yet
+            async with SapControlClient(host, 0, port=port) as client:
+                with pytest.raises(SoapConnectionError) as closed:
+                    await client.get_process_list()
+            assert closed.value.refused and not closed.value.timed_out
+        server.listen()
+        async with SapControlClient("127.0.0.1", 0, port=port, timeout=0.2) as client:
+            with pytest.raises(SoapConnectionError) as silent:
+                await client.get_process_list()
+        assert silent.value.timed_out and not silent.value.refused
+    async with SapControlClient("no-such-host.invalid", 0) as client:
+        with pytest.raises(SoapConnectionError) as unknown:
+            await client.get_process_list()
+    assert not unknown.value.refused and not unknown.value.timed_out
 
 
 async def test_only_for_instances_and_in_the_catalog(app, api):
