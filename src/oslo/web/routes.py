@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from .. import config_log
+from .. import config_log, twofactor
 from ..catalog import Catalog
 from ..connections import ClientFactory
 from ..crypto import SecretBox
@@ -33,6 +33,7 @@ from ..settings import Settings
 from ..users import (
     SESSION_COOKIE,
     SESSION_LIFETIME_SECONDS,
+    Factor,
     Role,
     UserError,
     authenticate,
@@ -40,6 +41,10 @@ from ..users import (
     create_user,
     get_preferences,
     has_role,
+    has_security_key,
+    is_locked,
+    login_done,
+    login_failed,
     session_user,
     set_password,
     user_count,
@@ -77,6 +82,10 @@ class PasswordChangeRequiredError(Exception):
     """The user signed in with a start password and must choose a new one."""
 
 
+class SecondFactorRequiredError(Exception):
+    """A second factor is mandatory and the user must set up a security key first."""
+
+
 # --- dependencies -----------------------------------------------------------------------
 
 
@@ -95,16 +104,21 @@ DbSessionDep = Annotated[AsyncSession, Depends(get_session)]
 async def require_login(request: Request, session: DbSessionDep) -> User:
     """The signed-in user, if the page allows the user's role (see permissions.py)."""
     secret_key = get_context(request).settings.secret_key
-    user = await session_user(session, secret_key, request.cookies.get(SESSION_COOKIE))
-    if user is None:
+    signed_in = await session_user(session, secret_key, request.cookies.get(SESSION_COOKIE))
+    if signed_in is None:
         if await user_count(session) == 0:
             raise SetupRequiredError()
         path = request.url.path if request.method == "GET" else "/"
         raise LoginRequiredError(path)
+    user, factor = signed_in
+    request.state.factor = factor
     route = request.scope.get("route")
     template = getattr(route, "path", request.url.path)
     if user.must_change_password and not template.startswith("/account/password"):
         raise PasswordChangeRequiredError()
+    if not template.startswith(("/account/password", "/account/second-factor")):
+        if await twofactor.needs_setup(session, user, factor):
+            raise SecondFactorRequiredError()
     needed = required_role(request.method, template)
     if not has_role(user, needed):
         raise HTTPException(403, f"Requires the role {needed}")
@@ -310,10 +324,16 @@ async def _exists(session: AsyncSession, model: type, ident: int) -> None:
 # --- sign in, language ------------------------------------------------------------------
 
 
-def _set_session_cookie(request: Request, response: Response, secret_key: str, user: User) -> None:
+def set_session_cookie(
+    request: Request,
+    response: Response,
+    secret_key: str,
+    user: User,
+    factor: Factor = Factor.PASSWORD,
+) -> None:
     response.set_cookie(
         SESSION_COOKIE,
-        create_session(secret_key, user),
+        create_session(secret_key, user, factor=factor),
         max_age=SESSION_LIFETIME_SECONDS,
         httponly=True,
         samesite="strict",
@@ -348,9 +368,110 @@ async def login(
             invalid=True,
             username=username,
         )
+    if await has_security_key(session, user):
+        # No session yet, only a cookie that opens the second step.
+        response = _to_key(next)
+        response.set_cookie(
+            twofactor.PENDING_COOKIE,
+            twofactor.create_pending(context.settings.secret_key, user),
+            max_age=twofactor.PENDING_SECONDS,
+            path="/login",
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+        )
+        return response
+    required = twofactor.is_required(await twofactor.get_policy(session), user)
+    factor = Factor.SETUP if required else Factor.PASSWORD
+    return _signed_in(request, context, user, factor, next)
+
+
+def _signed_in(
+    request: Request, context: AppContext, user: User, factor: Factor, next: str
+) -> Response:
     target = "/account/password" if user.must_change_password else _safe_next(next)
     response = RedirectResponse(target, status_code=303)
-    _set_session_cookie(request, response, context.settings.secret_key, user)
+    set_session_cookie(request, response, context.settings.secret_key, user, factor)
+    return response
+
+
+def _to_key(next: str, **params: str) -> RedirectResponse:
+    target = _safe_next(next)
+    return redirect("/login/key", next=target if target != "/" else None, **params)
+
+
+async def _pending(request: Request, context: AppContext, session: AsyncSession) -> User | None:
+    return await twofactor.pending_user(
+        session, context.settings.secret_key, request.cookies.get(twofactor.PENDING_COOKIE)
+    )
+
+
+@public.get("/login/key")
+async def login_key_form(
+    request: Request, context: Context, session: DbSessionDep, next: str = "/"
+) -> Response:
+    """Second step of the sign-in: touch the security key or enter a recovery code."""
+    user = await _pending(request, context, session)
+    if user is None:
+        return redirect("/login", next=next if _safe_next(next) != "/" else None)
+    challenge = problem = None
+    try:
+        challenge = await twofactor.begin_authentication(
+            session, request.app.state.challenges, twofactor.site_of(request), user, "login"
+        )
+    except UserError as exc:
+        problem = exc.code
+    response = render(
+        request,
+        "login_key.html",
+        next=_safe_next(next),
+        challenge=challenge,
+        problem=problem,
+        # After an error the browser asks for the key only on a click.
+        start=not request.query_params.get("error"),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@public.post("/login/key")
+async def login_key(
+    request: Request,
+    context: Context,
+    session: DbSessionDep,
+    challenge: Annotated[str, Form()] = "",
+    credential: Annotated[str, Form()] = "",
+    code: Annotated[str, Form()] = "",
+    next: Annotated[str, Form()] = "/",
+) -> Response:
+    user = await _pending(request, context, session)
+    if user is None:
+        return redirect("/login", error="login_expired")
+    if is_locked(user):
+        return _to_key(next, error="account_locked")
+    given = twofactor.Confirmation(
+        challenge_id=challenge,
+        credential=twofactor.parse_credential(credential),
+        recovery_code=code,
+    )
+    try:
+        factor = await twofactor.second_step(
+            session,
+            request.app.state.challenges,
+            twofactor.site_of(request),
+            user,
+            "login",
+            given,
+        )
+    except UserError as exc:
+        if exc.code in twofactor.COUNTED:
+            login_failed(user)
+        await session.commit()
+        return _to_key(next, error=exc.code)
+    login_done(user)
+    await session.commit()
+    response = _signed_in(request, context, user, factor, next)
+    response.delete_cookie(twofactor.PENDING_COOKIE, path="/login")
     return response
 
 
@@ -395,7 +516,7 @@ async def setup(
     await session.commit()
     request.app.state.setup_code = None
     response = redirect("/", notice="setup_done")
-    _set_session_cookie(request, response, context.settings.secret_key, user)
+    set_session_cookie(request, response, context.settings.secret_key, user)
     return response
 
 
@@ -695,8 +816,15 @@ async def change_password(
     await session.commit()
     # The change ended all sessions; this browser gets a new one.
     response = redirect("/account", notice="password_changed")
-    _set_session_cookie(request, response, context.settings.secret_key, user)
+    factor = request.state.factor
+    set_session_cookie(request, response, context.settings.secret_key, user, factor)
     return response
+
+
+@pages.get("/account/second-factor")
+async def second_factor_setup(request: Request, user: CurrentUser) -> HTMLResponse:
+    """Setting up the first security key when it is mandatory (frontend/src/account)."""
+    return app_page(request, user, "account", "sf.setup_title", page="second_factor")
 
 
 # --- registration -----------------------------------------------------------------------
@@ -716,6 +844,10 @@ def register_web(app: FastAPI, context: AppContext) -> None:
     @app.exception_handler(PasswordChangeRequiredError)
     async def to_password(_: Request, __: PasswordChangeRequiredError) -> Response:
         return redirect("/account/password", notice="password_change_required")
+
+    @app.exception_handler(SecondFactorRequiredError)
+    async def to_second_factor(_: Request, __: SecondFactorRequiredError) -> Response:
+        return RedirectResponse("/account/second-factor", status_code=303)
 
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.include_router(public)

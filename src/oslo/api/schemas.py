@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
@@ -617,6 +617,72 @@ class UserOut(BaseModel):
     must_change_password: bool
     created_at: datetime
     last_login_at: datetime | None
+    # Number of security keys (second factor).
+    key_count: int = 0
+
+
+class SecurityKeyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    # Host name of OSLO for which the key was registered.
+    rp_id: str
+    created_at: datetime
+    last_used_at: datetime | None
+
+
+class SecondFactorOut(BaseModel):
+    keys: list[SecurityKeyOut]
+    recovery_codes_left: int
+    # Whether the policy demands a second factor of this user.
+    required: bool
+    # Host name in the address bar, and why keys cannot be used there ("ip", "insecure").
+    host: str
+    problem: str | None
+
+
+class KeyChallengeOut(BaseModel):
+    """What the browser passes to navigator.credentials; binary values are base64url."""
+
+    id: str
+    options: dict[str, Any]
+
+
+class ConfirmationIn(BaseModel):
+    """Password and, for users with a security key, the answer of a key to a challenge from
+    /me/second-factor/challenge or a recovery code."""
+
+    password: str | None = Field(default=None, max_length=1024)
+    challenge_id: str | None = Field(default=None, max_length=64)
+    credential: dict[str, Any] | None = None
+    recovery_code: str | None = Field(default=None, max_length=64)
+
+
+class SecurityKeyCreate(BaseModel):
+    # Id from /me/security-keys/options, which already checked the password.
+    challenge_id: str = Field(max_length=64)
+    name: str = Field(min_length=1, max_length=64)
+    credential: dict[str, Any]
+
+
+class NewSecurityKeyOut(BaseModel):
+    key: SecurityKeyOut
+    # Only with the first key, and only in this response.
+    recovery_codes: list[str] | None
+
+
+class RecoveryCodesOut(BaseModel):
+    recovery_codes: list[str]
+
+
+class SecondFactorPolicyIn(BaseModel):
+    policy: Literal["optional", "admins", "all"]
+
+
+class SecondFactorPolicyOut(SecondFactorPolicyIn):
+    # Whether this session was signed in with a security key, needed to make it stricter.
+    signed_in_with_key: bool
 
 
 Role = Literal["viewer", "operator", "configurator", "admin"]
@@ -643,6 +709,8 @@ class PasswordReset(BaseModel):
 class TokenCreate(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     expires_at: datetime | None = None
+    # Needed if the user has a security key; the password is not asked for.
+    confirmation: ConfirmationIn | None = None
 
 
 class TokenOut(BaseModel):

@@ -1,11 +1,12 @@
 // My account: who I am, change password (server page, also used at the first sign-in),
-// language and color scheme, personal API tokens.
+// security keys, language and color scheme, personal API tokens.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { ActionForm, ConfirmButton, PageHead, Section } from "../lib/forms";
 import { formatTime, useApp } from "../landscape/ui";
+import { CodeInstead, SecurityKeysSection, secondStep, useSecondFactor } from "./SecurityKeys";
 
 interface Me {
   username: string;
@@ -29,6 +30,9 @@ export function AccountPage() {
   const tokens = useQuery({ queryKey: ["tokens"], queryFn: () => api<Token[]>("/me/tokens") });
   const [name, setName] = useState("");
   const [days, setDays] = useState("");
+  const factor = useSecondFactor();
+  const hasKeys = (factor.data?.keys.length ?? 0) > 0;
+  const [code, setCode] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
 
   return (
@@ -53,18 +57,21 @@ export function AccountPage() {
               </a>
             </p>
           </Section>
-          <DisplaySection />
+          <SecurityKeysSection />
         </div>
         <div className="oslo-column">
+          <DisplaySection />
           <Section title={t("token.create")} hint={t("token.hint")}>
             <ActionForm
               submit={t("token.create")}
               onSubmit={async () => {
                 const expires = days ? new Date(Date.now() + Number(days) * 86_400_000).toISOString() : null;
-                const out = await api<{ token: string }>("/me/tokens", { method: "POST", body: { name, expires_at: expires } });
+                const confirmation = await secondStep(hasKeys, code);
+                const out = await api<{ token: string }>("/me/tokens", { method: "POST", body: { name, expires_at: expires, confirmation } });
                 setCreated(out.token);
                 setName("");
                 setDays("");
+                setCode(null);
                 await queries.invalidateQueries({ queryKey: ["tokens"] });
               }}
             >
@@ -78,6 +85,12 @@ export function AccountPage() {
                   <input type="number" min={1} max={3650} value={days} placeholder={t("token.never")} onChange={(e) => setDays(e.target.value)} />
                 </label>
               </div>
+              {hasKeys && (
+                <>
+                  <p className="oslo-muted">{t("sf.token_hint")}</p>
+                  <CodeInstead code={code} onChange={setCode} />
+                </>
+              )}
             </ActionForm>
             {created && (
               <div className="flash notice" role="status">

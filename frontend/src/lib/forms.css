@@ -103,3 +103,4 @@ details.oslo-agent-group > summary { cursor: pointer; font-weight: 600; margin: 
 .oslo-hostpicker-list label span:first-of-type { flex: 1; overflow-wrap: anywhere; }
 .oslo-hostpicker-list p { margin: 4px; }
 .oslo-hostpicker-buttons { display: flex; justify-content: space-between; }
+.flash .oslo-codes { list-style: none; margin: 12px 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 16px; user-select: all; }

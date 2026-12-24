@@ -334,6 +334,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "cfg.field.display_name": ("Display name", "Anzeigename"),
     "cfg.field.active": ("Active", "Aktiv"),
     "cfg.field.must_change_password": ("Must change password", "Muss Passwort ändern"),
+    "cfg.field.security_keys": ("Security keys", "Sicherheitsschlüssel"),
+    "cfg.field.recovery_codes": ("Recovery codes", "Wiederherstellungscodes"),
     "cfg.field.value": ("Value", "Wert"),
     "steps.empty": ("No steps yet.", "Noch keine Schritte."),
     "steps.only": ("Only the steps of {number}.", "Nur die Schritte von {number}."),
@@ -360,6 +362,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "nav.logout": ("Sign out", "Abmelden"),
     "login.title": ("Sign in", "Anmelden"),
+    "login.submit": ("Sign in", "Anmelden"),
     "login.invalid": (
         "Sign-in failed. Check user and password; after several failed attempts the account "
         "is locked for a minute.",
@@ -444,6 +447,198 @@ TEXTS: dict[str, tuple[str, str]] = {
     "error.last_admin": (
         "The last active admin must stay an active admin.",
         "Der letzte aktive Admin muss aktiver Admin bleiben.",
+    ),
+    "error.login_expired": (
+        "The sign-in took too long. Please sign in again.",
+        "Die Anmeldung hat zu lange gedauert. Bitte melde dich erneut an.",
+    ),
+    "error.account_locked": (
+        "Too many failed attempts. Wait a minute and try again.",
+        "Zu viele Fehlversuche. Warte eine Minute und versuche es erneut.",
+    ),
+    "error.key_expired": (
+        "The request to the security key has expired. Please try again.",
+        "Die Anfrage an den Sicherheitsschlüssel ist abgelaufen. Bitte versuche es erneut.",
+    ),
+    "error.key_invalid": (
+        "The security key was not accepted.",
+        "Der Sicherheitsschlüssel wurde nicht akzeptiert.",
+    ),
+    "error.key_needed": (
+        "Confirm with your security key or a recovery code.",
+        "Bestätige mit deinem Sicherheitsschlüssel oder einem Wiederherstellungscode.",
+    ),
+    "error.key_known": (
+        "This security key is registered already.",
+        "Dieser Sicherheitsschlüssel ist schon eingetragen.",
+    ),
+    "error.key_limit": (
+        "You have reached the maximum number of security keys.",
+        "Du hast die Höchstzahl an Sicherheitsschlüsseln erreicht.",
+    ),
+    "error.key_name": (
+        "The key needs a name of at most 64 characters.",
+        "Der Schlüssel braucht einen Namen mit höchstens 64 Zeichen.",
+    ),
+    "error.key_last": (
+        "A second factor is mandatory for you. Add another key before removing this one.",
+        "Der zweite Faktor ist für dich Pflicht. Füge erst einen weiteren Schlüssel hinzu.",
+    ),
+    "error.key_other_host": (
+        "None of your security keys is registered for this address. Open OSLO under the host "
+        "name used when you added the key, or use a recovery code.",
+        "Keiner deiner Sicherheitsschlüssel ist für diese Adresse eingetragen. Öffne OSLO mit "
+        "dem Hostnamen, unter dem du den Schlüssel hinzugefügt hast, oder nutze einen "
+        "Wiederherstellungscode.",
+    ),
+    "error.key_site_ip": (
+        "Security keys do not work with an IP address. Open OSLO with its host name.",
+        "Sicherheitsschlüssel funktionieren nicht mit einer IP-Adresse. Öffne OSLO mit dem "
+        "Hostnamen.",
+    ),
+    "error.key_site_insecure": (
+        "Security keys need HTTPS. Set it up under Administration → HTTPS.",
+        "Sicherheitsschlüssel brauchen HTTPS. Einrichten lässt es sich unter Administration → "
+        "HTTPS.",
+    ),
+    "error.key_unsupported": (
+        "This browser offers no security keys here. They need a current browser and HTTPS with "
+        "a certificate the browser trusts.",
+        "Der Browser bietet hier keine Sicherheitsschlüssel an. Nötig sind ein aktueller "
+        "Browser und HTTPS mit einem Zertifikat, dem der Browser vertraut.",
+    ),
+    "error.key_cancelled": (
+        "The security key was not used: cancelled or timed out. Please try again.",
+        "Der Sicherheitsschlüssel wurde nicht benutzt: abgebrochen oder Zeit abgelaufen. "
+        "Bitte versuche es erneut.",
+    ),
+    "error.code_invalid": (
+        "This recovery code is wrong or already used.",
+        "Dieser Wiederherstellungscode ist falsch oder schon benutzt.",
+    ),
+    "error.policy_needs_key": (
+        "Sign in with your own security key first; only then can it become mandatory.",
+        "Melde dich zuerst mit deinem eigenen Sicherheitsschlüssel an; erst dann lässt sich die "
+        "Pflicht einschalten.",
+    ),
+    "login.key_title": ("Security key", "Sicherheitsschlüssel"),
+    "login.key_hint": (
+        "Insert your security key and touch it when it blinks.",
+        "Stecke deinen Sicherheitsschlüssel ein und berühre ihn, sobald er blinkt.",
+    ),
+    "login.key_use": ("Use security key", "Sicherheitsschlüssel benutzen"),
+    "login.key_waiting": ("Waiting for the key …", "Warte auf den Schlüssel …"),
+    "login.code_title": (
+        "Use a recovery code instead",
+        "Stattdessen Wiederherstellungscode benutzen",
+    ),
+    "login.code_hint": (
+        "Each code works once. Without key and codes, an admin can reset your second factor.",
+        "Jeder Code gilt einmal. Ohne Schlüssel und Codes kann ein Admin deinen zweiten Faktor "
+        "zurücksetzen.",
+    ),
+    "login.other_user": ("Sign in as another user", "Als anderer Benutzer anmelden"),
+    "sf.title": ("Security keys", "Sicherheitsschlüssel"),
+    "sf.hint": (
+        "With a security key (FIDO2, e.g. a YubiKey) you confirm each sign-in by touching the "
+        "key after entering your password. Add a second key as a spare.",
+        "Mit einem Sicherheitsschlüssel (FIDO2, z. B. YubiKey) bestätigst du jede Anmeldung nach "
+        "dem Passwort durch Berühren. Füge einen zweiten Schlüssel als Ersatz hinzu.",
+    ),
+    "sf.host_hint": (
+        "Keys work only for the address {host}. If the host name of OSLO changes, they must be "
+        "added again.",
+        "Schlüssel gelten nur für die Adresse {host}. Ändert sich der Hostname von OSLO, müssen "
+        "sie neu hinzugefügt werden.",
+    ),
+    "sf.none": ("No security keys yet.", "Noch keine Sicherheitsschlüssel."),
+    "sf.key_host": ("for {host}", "für {host}"),
+    "sf.add": ("Add key", "Schlüssel hinzufügen"),
+    "sf.remove": ("Remove", "Entfernen"),
+    "sf.remove_title": ("Remove key “{name}”", "Schlüssel „{name}“ entfernen"),
+    "sf.remove_hint": (
+        "Your other sessions end. With the last key, the recovery codes are deleted too.",
+        "Deine anderen Sitzungen enden. Mit dem letzten Schlüssel werden auch die "
+        "Wiederherstellungscodes gelöscht.",
+    ),
+    "sf.name_hint": ("e.g. YubiKey on key ring", "z. B. YubiKey am Schlüsselbund"),
+    "sf.touch_hint": (
+        "After that, touch the key when the browser asks for it.",
+        "Berühre danach den Schlüssel, sobald der Browser dazu auffordert.",
+    ),
+    "sf.touch_hint_two": (
+        "After that, the browser asks twice: first touch a key you already have, then the new "
+        "one.",
+        "Danach fragt der Browser zweimal: Berühre zuerst einen vorhandenen Schlüssel, dann den "
+        "neuen.",
+    ),
+    "sf.password": ("Your password", "Dein Passwort"),
+    "sf.use_code": (
+        "Confirm with a recovery code instead of a key",
+        "Mit Wiederherstellungscode statt Schlüssel bestätigen",
+    ),
+    "sf.code": ("Recovery code", "Wiederherstellungscode"),
+    "sf.codes": ("Recovery codes", "Wiederherstellungscodes"),
+    "sf.codes_left": ("{count} of {total} unused", "{count} von {total} unbenutzt"),
+    "sf.codes_new": ("Create new codes", "Neue Codes erzeugen"),
+    "sf.codes_new_hint": (
+        "The old codes stop working.",
+        "Die alten Codes gelten danach nicht mehr.",
+    ),
+    "sf.codes_created": (
+        "Your recovery codes. Keep them in a safe place; they are not shown again. Each code "
+        "replaces the security key once.",
+        "Deine Wiederherstellungscodes. Bewahre sie sicher auf, sie werden nicht wieder "
+        "angezeigt. Jeder Code ersetzt einmal den Sicherheitsschlüssel.",
+    ),
+    "sf.codes_copy": ("Copy codes", "Codes kopieren"),
+    "sf.codes_copied": ("Copied", "Kopiert"),
+    "sf.codes_saved": ("I have saved the codes", "Ich habe die Codes gesichert"),
+    "sf.cancel": ("Cancel", "Abbrechen"),
+    "sf.setup_title": ("Set up a security key", "Sicherheitsschlüssel einrichten"),
+    "sf.setup_hint": (
+        "A second factor is mandatory for your role. Add a security key to continue.",
+        "Der zweite Faktor ist für deine Rolle Pflicht. Füge einen Sicherheitsschlüssel hinzu, "
+        "um weiterzuarbeiten.",
+    ),
+    "sf.token_hint": (
+        "Creating a token must be confirmed with your security key.",
+        "Das Anlegen eines Tokens bestätigst du mit deinem Sicherheitsschlüssel.",
+    ),
+    "sf.policy": ("Mandatory second factor", "Zweiter Faktor als Pflicht"),
+    "sf.policy_label": ("Security key required", "Sicherheitsschlüssel nötig"),
+    "sf.policy_hint": (
+        "Users without a key must set one up at their next sign-in. API tokens keep working "
+        "without a key.",
+        "Wer noch keinen Schlüssel hat, muss bei der nächsten Anmeldung einen einrichten. "
+        "API-Tokens gelten weiter ohne Schlüssel.",
+    ),
+    "sf.policy_needs_key": (
+        "To make it mandatory, add a key in My account, sign out and sign in again with this "
+        "key.",
+        "Um die Pflicht einzuschalten, füge in „Mein Konto“ einen Schlüssel hinzu, melde dich "
+        "ab und mit diesem Schlüssel wieder an.",
+    ),
+    "sf.policy.optional": ("optional", "freiwillig"),
+    "sf.policy.admins": ("for admins", "für Admins"),
+    "sf.policy.all": ("for everyone", "für alle"),
+    "sf.count": ("{count} security keys", "{count} Sicherheitsschlüssel"),
+    "sf.reset": ("Remove all keys", "Alle Schlüssel entfernen"),
+    "sf.reset_confirm": (
+        "Remove all security keys and recovery codes of this user? The user is signed out and "
+        "then signs in with the password only.",
+        "Alle Sicherheitsschlüssel und Wiederherstellungscodes dieses Benutzers entfernen? Er "
+        "wird abgemeldet und meldet sich danach nur mit dem Passwort an.",
+    ),
+    "sf.reset_hint": (
+        "For a lost key. If a second factor is mandatory, the user sets up a new key at the "
+        "next sign-in.",
+        "Für den Fall, dass ein Schlüssel verloren ging. Ist der zweite Faktor Pflicht, richtet "
+        "der Benutzer bei der nächsten Anmeldung einen neuen ein.",
+    ),
+    "sf.reset_own": (
+        "Your own keys can be removed only in My account.",
+        "Deine eigenen Schlüssel entfernst du in „Mein Konto“.",
     ),
     "account.title": ("My account", "Mein Konto"),
     "account.display": ("Display", "Darstellung"),

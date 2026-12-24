@@ -10,10 +10,12 @@ import sys
 
 from sqlalchemy import select
 
+from . import config_log
 from .db import SchemaError, create_engine, create_session_factory, upgrade_database
 from .models import User
 from .settings import DEFAULT_DATABASE_URL, env_value
-from .users import ROLE_ORDER, UserError, create_user, normalize_username, set_password
+from .twofactor import Policy, reset, set_policy
+from .users import ROLE_ORDER, Factor, UserError, create_user, normalize_username, set_password
 
 
 def _read_password(prompt: str = "Password: ") -> str:
@@ -46,11 +48,23 @@ async def _run(args: argparse.Namespace, database_url: str) -> None:
                 await session.commit()
                 print(f"User {normalize_username(args.username)} created ({args.role})")
                 return
-            # passwd: set a new password, unlock and activate the account
+            # reset-2fa: remove the keys; passwd: set a new password, unlock and activate
             name = normalize_username(args.username)
             user = await session.scalar(select(User).where(User.username == name))
             if user is None:
                 raise UserError("unknown_user", f"No user {name}")
+            if args.action == "reset-2fa":
+                # Changes of this command appear in the configuration log under this name.
+                config_log.set_actor("oslo-user")
+                config_log.install()
+                count = await reset(session, user)
+                if args.make_optional:
+                    await set_policy(session, Policy.OPTIONAL, Factor.PASSWORD)
+                await session.commit()
+                print(f"{count} security keys and all recovery codes of {name} removed")
+                if args.make_optional:
+                    print("A second factor is now optional for everyone")
+                return
             set_password(user, _read_password("New password: "), must_change=args.must_change)
             user.active = True
             await session.commit()
@@ -71,6 +85,15 @@ def main() -> None:
     passwd = commands.add_parser("passwd", help="set a password, unlock and activate")
     passwd.add_argument("username")
     passwd.add_argument("--must-change", action="store_true", help="password must be changed")
+    second = commands.add_parser(
+        "reset-2fa", help="remove all security keys and recovery codes of a user"
+    )
+    second.add_argument("username")
+    second.add_argument(
+        "--make-optional",
+        action="store_true",
+        help="also make the second factor optional for everyone (emergency)",
+    )
     args = parser.parse_args()
 
     database_url = env_value(os.environ, "DATABASE_URL", DEFAULT_DATABASE_URL)

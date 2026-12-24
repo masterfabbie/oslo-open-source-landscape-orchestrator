@@ -656,9 +656,43 @@ class User(Base):
         order_by="ApiToken.id",
     )
 
+    # Number of security keys; not a column, filled in for lists (twofactor.count_keys).
+    key_count = 0
+
     @property
     def label(self) -> str:
         return self.display_name or self.username
+
+
+class SecurityKey(Base):
+    """A FIDO2 security key (e.g. a YubiKey) used as second factor (twofactor.py)."""
+
+    __tablename__ = "security_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(64))
+    # Host name of OSLO when the key was registered; the key only works for this name.
+    rp_id: Mapped[str] = mapped_column(String(255))
+    # Attested credential data (credential id and public key), base64url. No secret.
+    credential: Mapped[str] = mapped_column(Text)
+    # Comma separated hints for the browser: usb, nfc, ...
+    transports: Mapped[str] = mapped_column(String(128), default="")
+    sign_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class RecoveryCode(Base):
+    """One-time code that replaces the security key; only its SHA-256 hash is stored."""
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class ApiToken(Base):

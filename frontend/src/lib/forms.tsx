@@ -64,7 +64,11 @@ export function PageHead({
   );
 }
 
+const WHOLE_TEXTS = /^(key_|code_invalid|password_wrong|account_locked|policy_needs_key)/;
+
 export function errorMessage(exc: unknown, t: (key: string) => string): string {
+  // Errors of the second factor have complete texts of their own.
+  if (exc instanceof ApiError && exc.code && WHOLE_TEXTS.test(exc.code)) return t(`error.${exc.code}`);
   if (exc instanceof ApiError && exc.code) return `${t(`error.${exc.code}`)} ${exc.message}`;
   return exc instanceof Error ? exc.message : String(exc);
 }

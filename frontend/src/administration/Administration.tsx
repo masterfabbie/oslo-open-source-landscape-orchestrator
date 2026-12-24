@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
+import { readBoot } from "../lib/boot";
 import { RecentChanges } from "../lib/changes";
 import { CertificateFacts } from "../lib/certificate";
 import { ActionForm, ConfirmButton, PageHead, Section, go } from "../lib/forms";
@@ -24,6 +25,7 @@ interface UserRow {
   must_change_password: boolean;
   created_at: string;
   last_login_at: string | null;
+  key_count: number;
 }
 
 export function GeneralPage() {
@@ -49,8 +51,45 @@ export function GeneralPage() {
           </dl>
         )}
       </Section>
+      <SecondFactorPolicySection />
       <RetentionSection />
     </div>
+  );
+}
+
+const POLICIES = ["optional", "admins", "all"];
+
+/** For whom a security key is mandatory; stricter only if this session was signed in with one. */
+function SecondFactorPolicySection() {
+  const { t } = useApp();
+  const { data, refetch } = useQuery({
+    queryKey: ["second-factor-policy"],
+    queryFn: () => api<{ policy: string; signed_in_with_key: boolean }>("/second-factor-policy"),
+  });
+  const [policy, setPolicy] = useState<string | null>(null);
+  if (!data) return null;
+  return (
+    <Section title={t("sf.policy")} hint={t("sf.policy_hint")}>
+      <ActionForm
+        submit={t("action.save")}
+        onSubmit={async () => {
+          await api("/second-factor-policy", { method: "PUT", body: { policy: policy ?? data.policy } });
+          await refetch();
+        }}
+      >
+        <label className="oslo-field">
+          {t("sf.policy_label")}
+          <select value={policy ?? data.policy} onChange={(e) => setPolicy(e.target.value)}>
+            {POLICIES.map((value, index) => (
+              <option key={value} value={value} disabled={!data.signed_in_with_key && index > POLICIES.indexOf(data.policy)}>
+                {t(`sf.policy.${value}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!data.signed_in_with_key && data.policy !== "all" && <p className="oslo-muted">{t("sf.policy_needs_key")}</p>}
+      </ActionForm>
+    </Section>
   );
 }
 
@@ -93,6 +132,7 @@ export function UsersPage() {
                 <th>{t("field.display_name")}</th>
                 <th>{t("field.role")}</th>
                 <th>{t("field.status")}</th>
+                <th>{t("sf.title")}</th>
                 <th>{t("users.last_login")}</th>
               </tr>
             </thead>
@@ -110,6 +150,7 @@ export function UsersPage() {
                     <StatusBadge status={u.active ? "GREEN" : "GRAY"} prefix="userstate" />
                     {u.must_change_password && <span className="oslo-sub">{t("users.must_change")}</span>}
                   </td>
+                  <td>{u.key_count || "—"}</td>
                   <td className="oslo-muted">{u.last_login_at ? formatTime(u.last_login_at, language) : t("hosts.never")}</td>
                 </tr>
               ))}
@@ -171,19 +212,19 @@ export function UserNewPage() {
 
 export function UserPage({ id }: { id: number }) {
   const { t } = useApp();
-  const { data, isPending } = useQuery({ queryKey: ["users"], queryFn: () => api<UserRow[]>("/users") });
+  const { data, isPending, refetch } = useQuery({ queryKey: ["users"], queryFn: () => api<UserRow[]>("/users") });
   const user = data?.find((u) => u.id === id);
   if (isPending) return <p className="oslo-muted">{t("ui.loading")}</p>;
   if (!user) return <p className="flash error">404</p>;
   return (
     <>
-      <UserEditor user={user} />
+      <UserEditor user={user} onReset={() => refetch()} />
       <div className="oslo-page"><RecentChanges type="user" id={id} /></div>
     </>
   );
 }
 
-function UserEditor({ user }: { user: UserRow }) {
+function UserEditor({ user, onReset }: { user: UserRow; onReset: () => Promise<unknown> }) {
   const { t } = useApp();
   const [displayName, setDisplayName] = useState(user.display_name ?? "");
   const [role, setRole] = useState(user.role);
@@ -225,6 +266,22 @@ function UserEditor({ user }: { user: UserRow }) {
             </label>
             <p className="oslo-muted">{t("users.start_password_hint")}</p>
           </ActionForm>
+        </Section>
+        <Section title={t("sf.title")} hint={t("sf.reset_hint")}>
+          <p>{user.key_count ? t("sf.count", { count: user.key_count }) : t("sf.none")}</p>
+          {user.key_count > 0 &&
+            (user.username === readBoot().user.name ? (
+              <p className="oslo-muted">{t("sf.reset_own")}</p>
+            ) : (
+              <ConfirmButton
+                label={t("sf.reset")}
+                confirm={t("sf.reset_confirm")}
+                onConfirm={async () => {
+                  await api(`/users/${user.id}/security-keys`, { method: "DELETE" });
+                  await onReset();
+                }}
+              />
+            ))}
         </Section>
       </div>
     </div>

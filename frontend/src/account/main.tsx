@@ -4,5 +4,6 @@ import "../activity/activity.css";
 import "../templates/templates.css";
 import "../lib/forms.css";
 import { AccountPage } from "./AccountPage";
+import { SecondFactorSetupPage } from "./SecurityKeys";
 
-mount(() => <AccountPage />);
+mount((boot) => (boot.page === "second_factor" ? <SecondFactorSetupPage /> : <AccountPage />));

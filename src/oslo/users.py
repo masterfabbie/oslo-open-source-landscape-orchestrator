@@ -9,12 +9,13 @@ import re
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
+from enum import IntEnum, StrEnum
+from typing import NamedTuple
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import ApiToken, User, UserSetting
+from .models import ApiToken, SecurityKey, User, UserSetting
 
 # Cookie of the signed-in browser session; read by the web pages and the API.
 SESSION_COOKIE = "oslo_session"
@@ -38,6 +39,24 @@ class Role(StrEnum):
     OPERATOR = "operator"
     CONFIGURATOR = "configurator"
     ADMIN = "admin"
+
+
+class Factor(IntEnum):
+    """How a browser session was signed in, besides the password."""
+
+    PASSWORD = 0
+    # With a recovery code instead of the key.
+    RECOVERY = 1
+    KEY = 2
+    # A second factor is mandatory but the user has none yet: the session only allows
+    # setting one up.
+    SETUP = 3
+
+
+class SessionInfo(NamedTuple):
+    user_id: int
+    epoch: int
+    factor: Factor
 
 
 ROLE_ORDER = (Role.VIEWER, Role.OPERATOR, Role.CONFIGURATOR, Role.ADMIN)
@@ -206,7 +225,9 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
     """The user if name and password match, the account is active and not locked.
 
     Counts failed attempts; after MAX_FAILED_LOGINS the account is locked for LOCK_SECONDS.
-    The caller commits, also on failure, so the counter is kept.
+    The caller commits, also on failure, so the counter is kept. For a user with a security
+    key the sign-in is complete only after the second step (``login_done``); until then the
+    counter stays, so wrong codes add up although the password is right each time.
     """
     try:
         name = normalize_username(username)
@@ -216,20 +237,38 @@ async def authenticate(session: AsyncSession, username: str, password: str) -> U
     if user is None:
         verify_password(password, _DUMMY_HASH)  # same effort as for a real user
         return None
-    now = _now()
-    locked_until = _aware(user.locked_until)
-    if locked_until is not None and locked_until > now:
+    if is_locked(user):
         return None
     if not verify_password(password, user.password_hash) or not user.active:
-        user.failed_logins += 1
-        if user.failed_logins >= MAX_FAILED_LOGINS:
-            user.locked_until = now + timedelta(seconds=LOCK_SECONDS)
-            user.failed_logins = 0
+        login_failed(user)
         return None
+    if not await has_security_key(session, user):
+        login_done(user)
+    return user
+
+
+def is_locked(user: User) -> bool:
+    locked_until = _aware(user.locked_until)
+    return locked_until is not None and locked_until > _now()
+
+
+def login_failed(user: User) -> None:
+    """Count a wrong password, key or code; too many lock the account for a while."""
+    user.failed_logins += 1
+    if user.failed_logins >= MAX_FAILED_LOGINS:
+        user.locked_until = _now() + timedelta(seconds=LOCK_SECONDS)
+        user.failed_logins = 0
+
+
+def login_done(user: User) -> None:
     user.failed_logins = 0
     user.locked_until = None
-    user.last_login_at = now
-    return user
+    user.last_login_at = _now()
+
+
+async def has_security_key(session: AsyncSession, user: User) -> bool:
+    query = select(SecurityKey.id).where(SecurityKey.user_id == user.id).limit(1)
+    return await session.scalar(query) is not None
 
 
 _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
@@ -246,39 +285,42 @@ def _session_signature(secret_key: str, payload: str) -> str:
     return hmac.new(_session_key(secret_key), payload.encode(), hashlib.sha256).hexdigest()
 
 
-def create_session(secret_key: str, user: User, now: float | None = None) -> str:
-    """Cookie value: user id, session epoch, expiry and signature."""
+def create_session(
+    secret_key: str, user: User, now: float | None = None, factor: Factor = Factor.PASSWORD
+) -> str:
+    """Cookie value: user id, session epoch, expiry, second factor and signature."""
     expires = int((time.time() if now is None else now) + SESSION_LIFETIME_SECONDS)
-    payload = f"{user.id}.{user.session_epoch}.{expires}"
+    payload = f"{user.id}.{user.session_epoch}.{expires}.{factor.value}"
     return f"{payload}.{_session_signature(secret_key, payload)}"
 
 
 def parse_session(
     secret_key: str, value: str | None, now: float | None = None
-) -> tuple[int, int] | None:
-    """(user id, session epoch) of a valid, unexpired cookie value."""
+) -> SessionInfo | None:
+    """User id, session epoch and second factor of a valid, unexpired cookie value."""
     parts = (value or "").split(".")
-    if len(parts) != 4 or not all(part.isdigit() for part in parts[:3]):
+    if len(parts) != 5 or not all(part.isdigit() for part in parts[:4]):
         return None
-    user_id, epoch, expires, signature = parts
+    user_id, epoch, expires, factor, signature = parts
     if int(expires) < (time.time() if now is None else now):
         return None
-    expected = _session_signature(secret_key, f"{user_id}.{epoch}.{expires}")
+    expected = _session_signature(secret_key, f"{user_id}.{epoch}.{expires}.{factor}")
     if not hmac.compare_digest(signature, expected):
         return None
-    return int(user_id), int(epoch)
+    return SessionInfo(int(user_id), int(epoch), Factor(int(factor)))
 
 
 async def session_user(
     session: AsyncSession, secret_key: str, value: str | None
-) -> User | None:
+) -> tuple[User, Factor] | None:
+    """The user of a session cookie and how the session was signed in."""
     parsed = parse_session(secret_key, value)
     if parsed is None:
         return None
-    user = await session.get(User, parsed[0])
-    if user is None or not user.active or user.session_epoch != parsed[1]:
+    user = await session.get(User, parsed.user_id)
+    if user is None or not user.active or user.session_epoch != parsed.epoch:
         return None
-    return user
+    return user, parsed.factor
 
 
 # --- API tokens ---------------------------------------------------------------------------

@@ -340,6 +340,7 @@ Server einen neuen aus.
 | Configuration: Hosts, Discovery, Systeme, Pools, Tags, Zugangsdaten | | | ✓ | ✓ |
 | Operations: eigene Operationen, Operationsvorlagen | | | | ✓ |
 | Administration: Benutzer, Plattform-Einstellungen | | | | ✓ |
+| Mein Konto: Passwort, Sicherheitsschlüssel, API-Tokens | ✓ | ✓ | ✓ | ✓ |
 
 Knöpfe ohne Berechtigung werden nicht angezeigt; direkte Aufrufe werden mit HTTP 403
 abgelehnt.
@@ -376,6 +377,53 @@ ab; `passwd` entsperrt und aktiviert das Konto auch):
 ```bash
 .venv/bin/oslo-user list
 ```
+
+### Zwei-Faktor-Anmeldung mit Sicherheitsschlüssel
+
+Nach dem Passwort bestätigt man die Anmeldung durch Berühren eines Sicherheitsschlüssels
+(FIDO2/U2F, z. B. YubiKey 5 oder Security Key; andere Hersteller gehen auch, das Modell prüft
+OSLO nicht). Erst danach gibt es eine Sitzung.
+
+**Voraussetzungen** (Vorgaben der Browser):
+
+- HTTPS mit einem Zertifikat, dem der Browser vertraut (siehe „HTTPS“). Eine weggeklickte
+  Zertifikatswarnung reicht nicht. Ausnahme zum Ausprobieren: `http://localhost:8000` auf dem
+  eigenen Rechner (nicht `127.0.0.1`).
+- Ein fester Hostname, keine IP-Adresse. Schlüssel gelten nur für den Namen, unter dem OSLO beim
+  Hinzufügen geöffnet war; ändert er sich, sind alle neu hinzuzufügen.
+
+**Für Benutzer** (Mein Konto → Sicherheitsschlüssel):
+
+- Schlüssel mit Namen hinzufügen und entfernen, bis zu 20. Jede Änderung verlangt das Passwort
+  und, falls vorhanden, einen schon eingetragenen Schlüssel oder einen Wiederherstellungscode.
+- Mit dem ersten Schlüssel zeigt OSLO einmalig zehn Wiederherstellungscodes. Jeder ersetzt den
+  Schlüssel einmal; gespeichert sind nur Hashes. Neue Codes machen die alten ungültig.
+- Der erste Schlüssel und das Entfernen eines Schlüssels beenden die anderen Sitzungen.
+- Falsche Codes und Schlüssel zählen wie falsche Passwörter für die Kontosperre.
+- Ein neues API-Token anzulegen verlangt den Schlüssel. Vorhandene Tokens arbeiten ohne zweiten
+  Faktor weiter.
+
+**Für Admins:**
+
+- Pflicht unter Administration → Allgemein: „freiwillig“ (Standard), „für Admins“ oder „für
+  alle“. Wer noch keinen Schlüssel hat, richtet bei der nächsten Anmeldung einen ein und kommt
+  vorher nicht weiter. Laufende Sitzungen gehen bis zu ihrem Ende weiter.
+- Verschärfen kann die Pflicht nur, wer selbst mit einem Schlüssel angemeldet ist. So sperrt
+  sich niemand mit einer Einrichtung aus, die nicht funktioniert.
+- Verlorener Schlüssel ohne Codes: Administration → Benutzer → „Alle Schlüssel entfernen“.
+- Notausgang auf dem Server, wenn kein Admin mehr hineinkommt; `--make-optional` hebt
+  zusätzlich die Pflicht für alle auf:
+
+```bash
+.venv/bin/oslo-user reset-2fa chief
+```
+
+```bash
+.venv/bin/oslo-user reset-2fa chief --make-optional
+```
+
+Schlüssel, neue Codes, Zurücksetzen und die Pflicht stehen im Konfigurationsprotokoll. Der Export
+enthält keine Schlüssel. Beim Update auf diese Version melden sich alle Benutzer einmal neu an.
 
 ## Web-Oberfläche
 
@@ -1034,6 +1082,9 @@ lässt es sich nicht ändern.
 Einschränkungen:
 
 - Keine Anmeldung über LDAP oder SSO, nur lokale Benutzer.
+- Zweiter Faktor nur mit Sicherheitsschlüsseln und Wiederherstellungscodes: keine Codes aus einer
+  Authenticator-App, keine Anmeldung ohne Passwort, keine PIN-Abfrage am Schlüssel. Geprüft mit
+  einem simulierten Schlüssel in Chromium, noch nicht mit einem echten YubiKey.
 - Dienste und Container (eigene Instanzen) nur über systemd und Docker, nur auf UNIX-Hosts mit
   aktuellen OSLO-Operationen; nicht in Massenoperationen, Vorlagen und Einplanungen.
 - Das Konfigurationsprotokoll erfasst nur Änderungen im Namen eines Benutzers (Oberfläche, API, Import), keine An- und Abmeldungen und keine eigenen Einstellungen (Darstellung, Favoriten, API-Tokens). Änderungen an Vorlagenschritten und Parametern eigener Operationen stehen nur als „geändert“ darin, ohne Einzelheiten.
@@ -1062,12 +1113,18 @@ keine Inventardaten.
 |---|---|---|
 | GET | `/health` | Lebenszeichen, ohne Token |
 | GET | `/api/me` | eigener Benutzer |
-| GET, POST | `/api/me/tokens` | eigene API-Tokens auflisten bzw. anlegen (`{"name": "...", "expires_at": "..."}`; der Wert steht nur in der Antwort) |
+| GET, POST | `/api/me/tokens` | eigene API-Tokens auflisten bzw. anlegen (`{"name": "...", "expires_at": "..."}`, mit Sicherheitsschlüssel zusätzlich `confirmation`; der Wert steht nur in der Antwort) |
 | DELETE | `/api/me/tokens/{id}` | eigenes Token löschen |
+| GET | `/api/me/second-factor` | eigene Sicherheitsschlüssel, übrige Codes, Pflicht |
+| POST | `/api/me/second-factor/challenge` | Anfrage an einen eigenen Schlüssel, um die nächste Änderung zu bestätigen |
+| POST | `/api/me/security-keys/options`, `/api/me/security-keys` | Schlüssel hinzufügen in zwei Schritten (nur im Browser mit Sitzung) |
+| POST | `/api/me/security-keys/{id}/remove`, `/api/me/recovery-codes` | Schlüssel entfernen, neue Codes erzeugen (nur im Browser mit Sitzung) |
+| GET, PUT | `/api/second-factor-policy` | Pflicht zum zweiten Faktor: `{"policy": "optional" \| "admins" \| "all"}` (nur Admin) |
 | GET, PUT | `/api/me/preferences` | eigene Darstellung: `{"language": "" \| "en" \| "de", "theme": "system" \| "light" \| "dark", "time": "browser" \| "utc"}`; PUT ändert nur, was angegeben ist |
 | GET, POST | `/api/users` | Benutzer auflisten bzw. anlegen (nur Admin; Startpasswort muss geändert werden) |
 | PATCH | `/api/users/{id}` | Anzeigename, Rolle, aktiv ändern (nur Admin) |
 | PUT | `/api/users/{id}/password` | Startpasswort setzen (nur Admin) |
+| DELETE | `/api/users/{id}/security-keys` | alle Schlüssel und Codes eines anderen Benutzers entfernen (nur Admin) |
 | GET | `/api/hosts` | Hosts auflisten; `?tag=` filtert |
 | PUT | `/api/hosts/{id}/tags` | Tags eines Hosts ersetzen |
 | POST | `/api/hosts` | Host anlegen; optional `stage` und `pool_id` |

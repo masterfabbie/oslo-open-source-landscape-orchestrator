@@ -20,7 +20,7 @@ from oslo.crypto import generate_secret_key
 from oslo.mock.transport import MockLandscapeTransport
 from oslo.settings import Settings
 from oslo.web.i18n import TEXTS, instance_type_key, pick_language, translate
-from oslo.web.routes import SESSION_COOKIE
+from oslo.web.routes import SESSION_COOKIE, WEB_DIR
 
 pytestmark = pytest.mark.anyio
 
@@ -386,3 +386,10 @@ async def test_logo_and_favicon(anonymous):
 async def test_pages_have_a_strict_content_security_policy(browser):
     policy = (await browser.get("/")).headers["content-security-policy"]
     assert "default-src 'self'" in policy and "unsafe-inline" not in policy
+
+
+def test_texts_of_the_templates_exist():
+    """A missing text would show its key, e.g. on a button."""
+    for template in (WEB_DIR / "templates").glob("*.html"):
+        for key in re.findall(r"""\bt\(["']([\w.]+)["'][,)]""", template.read_text()):
+            assert key in TEXTS, f"{key} in {template.name}"

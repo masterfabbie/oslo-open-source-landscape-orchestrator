@@ -91,6 +91,7 @@ Alles liegt unter `src/oslo/`.
 | `transfer.py` | Export und Import der Konfiguration als JSON (`export_configuration`, `import_configuration`, Bericht je Eintrag) |
 | `tls.py` | vertrauenswürdige Zertifikate lesen und prüfen (`parse_pem`), TLS-Kontext für Hosts (`client_context`), Zertifikat eines Hosts abrufen (`fetch_certificate`) |
 | `users.py` | Benutzer, Rollen, Passwörter (scrypt), Sperre nach Fehlversuchen, Sitzungs-Cookies, persönliche API-Tokens, Einstellungen pro Benutzer |
+| `twofactor.py` | zweiter Faktor: Sicherheitsschlüssel (WebAuthn, Bibliothek `fido2`), Wiederherstellungscodes, offene Anfragen (`ChallengeStore`), Bestätigen von Änderungen (`confirm`), Pflicht je Rolle (`Policy`) |
 | `permissions.py` | welche Rolle eine Route braucht, gemeinsam für API und Oberfläche |
 | `usercli.py` | Befehl `oslo-user` |
 | `crypto.py`, `settings.py` | Verschlüsselung gespeicherter Passwörter (Fernet), Konfiguration aus Umgebungsvariablen |
@@ -285,6 +286,22 @@ Wichtige Entwurfsentscheidungen:
   einem aus `OSLO_SECRET_KEY` abgeleiteten Schlüssel. Passwort- oder Rollenänderung und
   Deaktivieren erhöhen `session_epoch` und beenden so alle Sitzungen. Startpasswörter
   (`must_change_password`) erzwingen den Wechsel vor jeder anderen Seite.
+- **Zwei-Faktor-Anmeldung** (ToDo 2, Wunsch des Eigentümers, 2026-12-24; `twofactor.py`, Tabellen
+  `security_keys` und `recovery_codes`, Migration 0020): erst Passwort, dann Schlüssel. Nach dem
+  Passwort gibt es nur das Cookie `oslo_login` (eigene Signatur, Pfad `/login`, 10 Minuten), keine
+  Sitzung; `/login/key` (Jinja, `static/login-key.js`) schließt ab. `authenticate` setzt den Zähler
+  der Fehlversuche bei Benutzern mit Schlüssel erst nach dem zweiten Schritt zurück
+  (`login_done`). Das Sitzungs-Cookie trägt `users.Factor` (PASSWORD, RECOVERY, KEY, SETUP);
+  neue Cookies für laufende Sitzungen müssen ihn übernehmen (`request.state.factor`, bei
+  API-Tokens None). SETUP: Pflicht, aber kein Schlüssel; erlaubt sind nur
+  `/account/second-factor` und `SECOND_FACTOR_SETUP_ROUTES`. Offene Anfragen liegen im Speicher
+  des Servers, gelten einmal, 5 Minuten, je Benutzer und Zweck (`login`, `confirm`, `register`).
+  Schlüssel hängen am Hostnamen (`rp_id`); die Herkunft muss samt Port genau passen. Änderungen
+  verlangen Passwort und Schlüssel oder Code (`confirm`), neue API-Tokens nur Schlüssel oder
+  Code; Tokens selbst brauchen keinen zweiten Faktor (Entscheidung des Eigentümers). Die Pflicht
+  (`platform_settings` `security.second_factor`) verschärft nur, wer mit Schlüssel angemeldet
+  ist. Fehlercodes `key_*` usw. haben vollständige Texte (`WHOLE_TEXTS` in `forms.tsx`). Nicht
+  gewünscht: TOTP, Anmeldung ohne Passwort. Notausgang `oslo-user reset-2fa`.
 - **Erster Admin:** Ohne Benutzer erzeugt `create_app` beim Start einen einmaligen
   Einrichtungscode (`app.state.setup_code`) und gibt ihn auf stderr aus; `/setup` legt damit
   den ersten Admin an. `LO_API_TOKEN` wird nicht mehr verwendet.
@@ -757,6 +774,10 @@ Wichtige Entwurfsentscheidungen:
 - „Erneut ausführen“ testet `tests/test_rerun.py` (Fixtures von `test_mass.py`; `unreachable`
   nimmt den Host Agent von `sapdb1` vorübergehend weg), die Rückfrage
   `frontend/src/activity/Rerun.test.tsx`.
+- Die Zwei-Faktor-Anmeldung testet `tests/test_twofactor.py` (`SoftKey` signiert wie ein echter
+  Schlüssel, auch falsche Herkunft, Wiederholung, Kopie), die Umwandlung im Browser
+  `frontend/src/lib/webauthn.test.ts`. Von Hand mit Playwright: virtueller Schlüssel über CDP
+  (`WebAuthn.addVirtualAuthenticator`) unter `http://localhost:<Port>`.
 - Eigene Operationen testet `tests/test_custom.py` mit den Fixtures von `test_mass.py` und der
   simulierten Operation `OSLO_TEST` (`PARAM-SLEEP` Laufzeit, `PARAM-RC` Exit-Code).
 - Neue Funktionen brauchen Tests, auch für Fehlerfälle. Verhalten, das der Mock simulieren
@@ -916,7 +937,8 @@ Gewünscht (2026-11-20), noch nicht umgesetzt; vor der Umsetzung jeweils einen V
 und freigeben lassen:
 
 1. ~~Mehrere Hosts auf einmal anlegen, Namen durch Komma getrennt.~~ Erledigt 2026-11-22.
-2. Zwei-Faktor-Anmeldung mit YubiKey (z. B. WebAuthn/FIDO2).
+2. ~~Zwei-Faktor-Anmeldung mit YubiKey (WebAuthn/FIDO2).~~ Erledigt 2026-12-24; Test mit einem
+   echten Schlüssel steht aus (ToTest T26).
 3. ~~Sprache und Dark Mode als Benutzereinstellung (in „Mein Konto“).~~ Erledigt 2026-11-22.
 4. Kernel-Repository (Ablage der Kernel-Versionen für Kernel-Tausch-Skripte).
 5. Zertifikatsbasierte Anmeldung am Host Agent (mTLS, Client-Zertifikat statt Passwort).

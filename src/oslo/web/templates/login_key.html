@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ t("login.key_title") }}{% endblock %}
+{% block head %}<script src="/static/login-key.js" defer></script>{% endblock %}
+{% block nav %}{% endblock %}
+{% block session %}{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>{{ t("login.key_title") }}</h1>
+  {% if problem %}
+  <p class="flash error" role="alert">{{ t("error." ~ problem) }}</p>
+  {% else %}
+  <p>{{ t("login.key_hint") }}</p>
+  <p id="key-message" class="flash error" role="alert" hidden></p>
+  {# Read by login-key.js, not run. #}
+  <script type="application/json" id="key-options">{{ {
+    "options": challenge.options,
+    "start": start,
+    "waiting": t("login.key_waiting"),
+    "unsupported": t("error.key_unsupported"),
+    "cancelled": t("error.key_cancelled"),
+  } | tojson }}</script>
+  <form method="post" action="/login/key" class="stack" id="key-form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="hidden" name="challenge" value="{{ challenge.id }}">
+    <input type="hidden" name="credential" value="">
+    <div><button type="button" id="key-button">{{ t("login.key_use") }}</button></div>
+    <noscript><p class="flash error">{{ t("ui.needs_javascript") }}</p></noscript>
+  </form>
+  {% endif %}
+  <details class="login-code"{% if problem %} open{% endif %}>
+    <summary>{{ t("login.code_title") }}</summary>
+    <form method="post" action="/login/key" class="stack">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>{{ t("sf.code") }}
+        <input name="code" required autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="64">
+      </label>
+      <p class="muted">{{ t("login.code_hint") }}</p>
+      <div><button type="submit">{{ t("login.submit") }}</button></div>
+    </form>
+  </details>
+  <p><a href="/login">{{ t("login.other_user") }}</a></p>
+</section>
+{% endblock %}

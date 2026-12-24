@@ -25,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .. import __version__, config_log, servertls
+from .. import __version__, config_log, servertls, twofactor
 from ..attention import (
     DEFAULT_RULES,
     Exceptions,
@@ -88,6 +88,7 @@ from ..models import (
     PlatformSetting,
     Pool,
     Schedule,
+    SecurityKey,
     Sid,
     System,
     SystemTag,
@@ -134,6 +135,7 @@ from ..users import (
     API_REQUEST_HEADER,
     SESSION_COOKIE,
     SESSION_LIFETIME_SECONDS,
+    Factor,
     Role,
     UserError,
     create_token,
@@ -151,6 +153,7 @@ from ..users import (
 )
 from ..web import AppContext, register_web
 from ..web.i18n import LANGUAGE_COOKIE, all_texts, pick_language
+from ..web.routes import set_session_cookie
 from .schemas import (
     ActivityDetail,
     ActivityOut,
@@ -165,6 +168,7 @@ from .schemas import (
     CertificateOut,
     ConfigChangeOut,
     ConfigLogSettings,
+    ConfirmationIn,
     Credentials,
     CustomInstanceIn,
     CustomInstanceListOut,
@@ -190,7 +194,9 @@ from .schemas import (
     InstanceIds,
     InstanceListOut,
     InstanceOut,
+    KeyChallengeOut,
     MassOperationIn,
+    NewSecurityKeyOut,
     NewTokenOut,
     OperationOut,
     PasswordReset,
@@ -200,12 +206,17 @@ from .schemas import (
     PoolUpdate,
     PreferencesIn,
     PreferencesOut,
+    RecoveryCodesOut,
     RefreshOut,
     RerunIn,
     RerunPlanOut,
     RunIn,
     ScheduleIn,
     ScheduleOut,
+    SecondFactorOut,
+    SecondFactorPolicyIn,
+    SecondFactorPolicyOut,
+    SecurityKeyCreate,
     SidOut,
     StageIn,
     StepOut,
@@ -259,6 +270,17 @@ def _systems_query():
         )
     )
 
+
+# What a session may call whose user must first set up a mandatory second factor.
+SECOND_FACTOR_SETUP_ROUTES = frozenset(
+    {
+        "/me",
+        "/me/second-factor",
+        "/me/second-factor/challenge",
+        "/me/security-keys",
+        "/me/security-keys/options",
+    }
+)
 
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -340,6 +362,7 @@ def create_app(
         await runner.shutdown()
         await engine.dispose()
 
+    challenges = twofactor.ChallengeStore()
     bearer = HTTPBearer(auto_error=False)
 
     async def get_session() -> AsyncIterator[AsyncSession]:
@@ -359,14 +382,19 @@ def create_app(
         With the cookie, calls that change something must carry the header X-OSLO-Request:
         other sites cannot send it (no CORS), so they cannot act in the user's name.
         """
+        # How the browser session was signed in; None with an API token.
+        factor: Factor | None = None
+        template = getattr(request.scope.get("route"), "path", request.url.path)
         if credentials is not None:
             user = await token_user(session, credentials.credentials)
             await session.commit()  # records when the token was last used
         else:
-            user = await session_user(
+            signed_in = await session_user(
                 session, settings.secret_key, request.cookies.get(SESSION_COOKIE)
             )
-            if user is not None:
+            user = None
+            if signed_in is not None:
+                user, factor = signed_in
                 if request.method not in ("GET", "HEAD") and (
                     request.headers.get(API_REQUEST_HEADER) != "1"
                 ):
@@ -375,17 +403,23 @@ def create_app(
                     raise HTTPException(
                         status.HTTP_403_FORBIDDEN, "Change the start password first"
                     )
+                if template not in SECOND_FACTOR_SETUP_ROUTES and (
+                    await twofactor.needs_setup(session, user, factor)
+                ):
+                    raise HTTPException(
+                        status.HTTP_403_FORBIDDEN, "Set up a security key first"
+                    )
         if user is None:
             raise HTTPException(
                 status.HTTP_401_UNAUTHORIZED,
                 "Missing, invalid or expired API token",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        route = request.scope.get("route")
-        needed = required_role(request.method, getattr(route, "path", request.url.path))
+        needed = required_role(request.method, template)
         if not has_role(user, needed):
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Requires the role {needed}")
         request.state.user = user
+        request.state.factor = factor
         # Changes of this request are recorded in the configuration log in the user's name.
         config_log.set_actor(user.username)
         return user
@@ -2374,8 +2408,206 @@ def create_app(
         return user
 
     @api.get("/me", response_model=UserOut)
-    async def me(user: CurrentUser) -> User:
+    async def me(user: CurrentUser, session: Session) -> User:
+        await twofactor.count_keys(session, [user])
         return user
+
+    # --- second factor (security keys, recovery codes) ------------------------------------
+
+    def second_factor_error(exc: UserError) -> HTTPException:
+        code = 422
+        if exc.code in twofactor.COUNTED or exc.code in ("account_locked", "key_needed"):
+            code = 403
+        elif exc.code in ("key_last", "key_known", "key_limit", "policy_needs_key"):
+            code = 409
+        return HTTPException(code, {"code": exc.code, "message": str(exc)})
+
+    async def confirm_again(
+        request: Request,
+        session: AsyncSession,
+        user: User,
+        body: ConfirmationIn,
+        *,
+        password: bool = True,
+    ) -> None:
+        """Password and second factor again, before a change that affects the sign-in."""
+        given = twofactor.Confirmation(**body.model_dump())
+        try:
+            await twofactor.confirm(
+                session,
+                challenges,
+                twofactor.site_of(request),
+                user,
+                given,
+                password=password,
+            )
+        except UserError as exc:
+            raise second_factor_error(exc) from exc
+
+    def browser_only(request: Request) -> None:
+        if request.state.factor is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "Only in a browser session, not with an API token"
+            )
+
+    BrowserOnly = Depends(browser_only)
+
+    async def own_key(session: AsyncSession, user: User, key_id: int) -> SecurityKey:
+        key = await session.get(SecurityKey, key_id)
+        if key is None or key.user_id != user.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Security key not found")
+        return key
+
+    @api.get("/me/second-factor", response_model=SecondFactorOut)
+    async def my_second_factor(
+        request: Request, user: CurrentUser, session: Session
+    ) -> dict[str, object]:
+        site = twofactor.site_of(request)
+        return {
+            "keys": await twofactor.keys_of(session, user),
+            "recovery_codes_left": await twofactor.codes_left(session, user),
+            "required": twofactor.is_required(await twofactor.get_policy(session), user),
+            "host": site.host,
+            "problem": site.problem,
+        }
+
+    @api.post("/me/second-factor/challenge", response_model=KeyChallengeOut)
+    async def my_key_challenge(
+        request: Request, user: CurrentUser, session: Session
+    ) -> dict[str, object]:
+        """A challenge for one of the user's keys, to confirm the next change."""
+        try:
+            return await twofactor.begin_authentication(
+                session, challenges, twofactor.site_of(request), user, "confirm"
+            )
+        except UserError as exc:
+            raise second_factor_error(exc) from exc
+
+    @api.post(
+        "/me/security-keys/options", response_model=KeyChallengeOut, dependencies=[BrowserOnly]
+    )
+    async def new_key_options(
+        body: ConfirmationIn, request: Request, user: CurrentUser, session: Session
+    ) -> dict[str, object]:
+        """First step of adding a key: checks the password (and an existing key)."""
+        await confirm_again(request, session, user, body)
+        try:
+            return await twofactor.begin_registration(
+                session, challenges, twofactor.site_of(request), user
+            )
+        except UserError as exc:
+            raise second_factor_error(exc) from exc
+
+    @api.post(
+        "/me/security-keys",
+        response_model=NewSecurityKeyOut,
+        status_code=status.HTTP_201_CREATED,
+        dependencies=[BrowserOnly],
+    )
+    async def add_key(
+        body: SecurityKeyCreate,
+        request: Request,
+        response: Response,
+        user: CurrentUser,
+        session: Session,
+    ) -> dict[str, object]:
+        """Second step of adding a key. The first key brings the recovery codes and ends the
+        user's other sessions."""
+        try:
+            key, codes = await twofactor.finish_registration(
+                session,
+                challenges,
+                twofactor.site_of(request),
+                user,
+                body.challenge_id,
+                body.name,
+                body.credential,
+            )
+        except UserError as exc:
+            raise second_factor_error(exc) from exc
+        await session.commit()
+        if codes is not None:
+            # Not "signed in with a key" yet: that is only shown at the next sign-in.
+            set_session_cookie(request, response, settings.secret_key, user, Factor.PASSWORD)
+        response.headers["Cache-Control"] = "no-store"
+        return {"key": key, "recovery_codes": codes}
+
+    @api.post(
+        "/me/security-keys/{key_id}/remove",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[BrowserOnly],
+    )
+    async def remove_my_key(
+        key_id: int, body: ConfirmationIn, request: Request, user: CurrentUser, session: Session
+    ) -> Response:
+        """Remove a key; ends the user's other sessions."""
+        key = await own_key(session, user, key_id)
+        await confirm_again(request, session, user, body)
+        try:
+            last = await twofactor.remove_key(session, user, key)
+        except UserError as exc:
+            await session.rollback()
+            raise second_factor_error(exc) from exc
+        await session.commit()
+        response = Response(status_code=status.HTTP_204_NO_CONTENT)
+        factor = Factor.PASSWORD if last else request.state.factor
+        set_session_cookie(request, response, settings.secret_key, user, factor)
+        return response
+
+    @api.post(
+        "/me/recovery-codes", response_model=RecoveryCodesOut, dependencies=[BrowserOnly]
+    )
+    async def renew_codes(
+        body: ConfirmationIn,
+        request: Request,
+        response: Response,
+        user: CurrentUser,
+        session: Session,
+    ) -> dict[str, object]:
+        """New recovery codes; the old ones stop working."""
+        if not await twofactor.keys_of(session, user):
+            raise HTTPException(status.HTTP_409_CONFLICT, "No security key")
+        await confirm_again(request, session, user, body)
+        codes = await twofactor.new_codes(session, user)
+        await session.commit()
+        response.headers["Cache-Control"] = "no-store"
+        return {"recovery_codes": codes}
+
+    async def policy_out(request: Request, session: AsyncSession) -> dict[str, object]:
+        return {
+            "policy": await twofactor.get_policy(session),
+            "signed_in_with_key": request.state.factor == Factor.KEY,
+        }
+
+    @api.get("/second-factor-policy", response_model=SecondFactorPolicyOut)
+    async def get_second_factor_policy(request: Request, session: Session) -> dict[str, object]:
+        return await policy_out(request, session)
+
+    @api.put("/second-factor-policy", response_model=SecondFactorPolicyOut)
+    async def put_second_factor_policy(
+        body: SecondFactorPolicyIn, request: Request, session: Session
+    ) -> dict[str, object]:
+        """For whom a second factor is mandatory (admin)."""
+        try:
+            policy = twofactor.Policy(body.policy)
+            await twofactor.set_policy(session, policy, request.state.factor)
+        except UserError as exc:
+            raise second_factor_error(exc) from exc
+        await session.commit()
+        return await policy_out(request, session)
+
+    @api.delete("/users/{user_id}/security-keys", status_code=status.HTTP_204_NO_CONTENT)
+    async def reset_second_factor(user_id: int, user: CurrentUser, session: Session) -> Response:
+        """Remove all keys and recovery codes of another user, e.g. after a loss (admin)."""
+        if user_id == user.id:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "Remove your own keys in My account"
+            )
+        await twofactor.reset(session, await load_user(session, user_id))
+        await session.commit()
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    # --- API tokens, users ----------------------------------------------------------------
 
     @api.get("/me/tokens", response_model=list[TokenOut])
     async def my_tokens(user: CurrentUser, session: Session) -> list[ApiToken]:
@@ -2384,9 +2616,12 @@ def create_app(
 
     @api.post("/me/tokens", response_model=NewTokenOut, status_code=status.HTTP_201_CREATED)
     async def create_my_token(
-        body: TokenCreate, user: CurrentUser, session: Session
+        body: TokenCreate, request: Request, user: CurrentUser, session: Session
     ) -> dict[str, object]:
-        """Create a token; its value is returned only in this response."""
+        """Create a token; its value is returned only in this response. Users with a security
+        key confirm with it, because the token works without."""
+        given = body.confirmation or ConfirmationIn()
+        await confirm_again(request, session, user, given, password=False)
         try:
             token, plain = await create_token(session, user, body.name, body.expires_at)
         except UserError as exc:
@@ -2405,7 +2640,9 @@ def create_app(
 
     @api.get("/users", response_model=list[UserOut])
     async def list_users(session: Session) -> list[User]:
-        return list(await session.scalars(select(User).order_by(User.username)))
+        users = list(await session.scalars(select(User).order_by(User.username)))
+        await twofactor.count_keys(session, users)
+        return users
 
     @api.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
     async def create_user_route(body: UserCreate, session: Session) -> User:
@@ -2439,6 +2676,7 @@ def create_app(
             await session.rollback()
             raise user_error(exc) from exc
         await session.commit()
+        await twofactor.count_keys(session, [user])
         return user
 
     @api.put("/users/{user_id}/password", status_code=status.HTTP_204_NO_CONTENT)
@@ -2478,6 +2716,7 @@ def create_app(
     # Replaced in tests; reads the certificate a host shows (tls.fetch_certificate).
     app.state.fetch_certificate = fetch_certificate
     app.state.setup_code = None
+    app.state.challenges = challenges
     app.state.session_factory = session_factory
     # Downloads of the hosts (oslo_update.sh): no sign-in, the bundle is signed and holds no
     # secrets.

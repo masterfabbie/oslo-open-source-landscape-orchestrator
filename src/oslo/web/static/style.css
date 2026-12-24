@@ -353,3 +353,8 @@ a.button-primary {
   .section-nav nav { flex-direction: row; flex-wrap: wrap; }
   .section-nav a { border-left: none; }
 }
+
+/* Second step of the sign-in: the recovery code opens below the key. */
+.login-code { margin: 16px 0; }
+.login-code > summary { cursor: pointer; color: var(--accent); }
+.login-code > form { margin-top: 12px; }

@@ -41,6 +41,8 @@ def required_role(method: str, path: str) -> Role:
         return Role.OPERATOR
     if path in ("/attention-rules", "/config-log-settings") and method not in ("GET", "HEAD"):
         return Role.ADMIN
+    if path == "/second-factor-policy":
+        return Role.ADMIN
     if path.startswith(
         (
             "/administration",

@@ -17,6 +17,7 @@ from oslo.permissions import required_role
 from oslo.settings import Settings
 from oslo.users import (
     SESSION_LIFETIME_SECONDS,
+    Factor,
     Role,
     UserError,
     check_password,
@@ -47,13 +48,13 @@ def test_password_hashing():
 def test_session_cookie():
     user = User(id=7, session_epoch=3)
     value = create_session("key-a", user, now=1000)
-    assert parse_session("key-a", value, now=1000) == (7, 3)
+    assert parse_session("key-a", value, now=1000) == (7, 3, Factor.PASSWORD)
     assert parse_session("key-a", value, now=1000 + SESSION_LIFETIME_SECONDS + 1) is None
     assert parse_session("key-b", value, now=1000) is None
     assert parse_session("key-a", None) is None
     assert parse_session("key-a", "garbage") is None
-    user_id, epoch, expires, signature = value.split(".")
-    assert parse_session("key-a", f"8.{epoch}.{expires}.{signature}", now=1000) is None
+    user_id, epoch, expires, factor, signature = value.split(".")
+    assert parse_session("key-a", f"8.{epoch}.{expires}.{factor}.{signature}", now=1000) is None
 
 
 def test_roles_build_on_each_other():
