@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, api } from "../lib/api";
-import type { BundleReady } from "../lib/categories";
+import { type BundleReady, primaryOperation } from "../lib/categories";
 import { hasRole } from "../lib/i18n";
 import type {
   Activity,
@@ -60,12 +60,14 @@ function Operations({
   onRun,
   instance,
   bundleReady,
+  status,
 }: {
   operations: OperationDef[];
   selection: Selection;
   onRun: Run;
   instance?: InstanceRow;
   bundleReady?: BundleReady;
+  status?: string;
 }) {
   const instances = new Map(instance ? [[instance.id, instance]] : []);
   return (
@@ -77,6 +79,7 @@ function Operations({
         instances={instances}
         bundleReady={bundleReady}
         direction="down"
+        primary={primaryOperation(status)}
         onRun={(op) => onRun(op, selection)}
       />
     </div>
@@ -207,7 +210,7 @@ export function SystemDrawer({
           </>
         )}
       </dl>
-      <Operations operations={operations} selection={{ kind: "SYSTEM", ids: [system.id] }} onRun={onRun} bundleReady={bundleReady} />
+      <Operations operations={operations} selection={{ kind: "SYSTEM", ids: [system.id] }} onRun={onRun} bundleReady={bundleReady} status={system.status} />
       <div className="oslo-drawer-links">
         <button type="button" className="secondary" onClick={refresh} disabled={refreshing}>
           {t("ui.refresh_status")}
@@ -430,6 +433,7 @@ export function InstanceDrawer({
             selection={{ kind: "INSTANCE", ids: [instance.id] }}
             onRun={onRun}
             instance={instance}
+            status={instance.status}
             bundleReady={bundleReady}
           />
         </>
@@ -660,7 +664,7 @@ export function CustomInstanceDrawer({
             <button
               key={operation}
               type="button"
-              className={operation === "start" ? "" : confirming === operation ? "oslo-danger" : "secondary"}
+              className={confirming === operation ? "oslo-danger" : operation === primaryOperation(custom.status) ? "" : "secondary"}
               disabled={busy}
               onClick={() => void run(operation)}
             >

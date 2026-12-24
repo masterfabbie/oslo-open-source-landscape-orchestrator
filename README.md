@@ -482,7 +482,10 @@ REST-API; ohne JavaScript zeigen sie nur einen Hinweis.
   („Wirklich: …“). Eigene Operationen mit Parametern öffnen erst ein Formular. Danach
   erscheint eine Meldung mit Link zur Aktivität. Die Detailleiste zeigt dieselben Menüs, die
   Befehlspalette nennt die Kategorie neben dem Namen.
-- **Detailleiste rechts:** Ein Klick auf den Namen öffnet sie.
+- **Detailleiste rechts:** Ein Klick auf den Namen öffnet sie. Bei Systemen,
+  Instanzen, Diensten und Containern ist der Knopf hervorgehoben, der zum Zustand passt:
+  gestoppt oder teilweise gestartet „Starten“, läuft „Stoppen“, Fehler „Neu starten“, unbekannt
+  keiner. Die anderen bleiben nutzbar, weil der angezeigte Status veraltet sein kann.
   - **System:** kurze Übersicht. Grob der Status („2 von 2 Instanzen laufen“, grün nur wenn
     alle laufen; Diagnostics Agents zählen nicht), Pool, Abhängigkeiten, Hosts, Tags, die
     Operationen, „Status aktualisieren“, die Instanzen als je eine Zeile und die **letzten 5

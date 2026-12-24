@@ -18,9 +18,11 @@ interface Props {
   onRun: (op: OperationDef) => void;
   // "up" in the bar at the bottom, "down" in the detail panel.
   direction: "up" | "down";
+  // The highlighted button, by the state of the target (detail panel).
+  primary?: string | null;
 }
 
-export function OperationMenus({ kind, ids, operations, instances, bundleReady, onRun, direction }: Props) {
+export function OperationMenus({ kind, ids, operations, instances, bundleReady, onRun, direction, primary }: Props) {
   const { t, language } = useApp();
   const [armed, setArmed] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export function OperationMenus({ kind, ids, operations, instances, bundleReady, 
           type="button"
           disabled={Boolean(choice.reason)}
           title={choice.reason ? t(choice.reason) : undefined}
-          className={`${choice.op.danger ? "oslo-danger" : ""}${armed === choice.op.key ? " oslo-armed" : ""}`}
+          className={`${choice.op.danger ? "oslo-danger" : ""}${primary === choice.op.key ? " oslo-main" : ""}${armed === choice.op.key ? " oslo-armed" : ""}`}
           onClick={() => run(choice)}
         >
           {text(choice)}

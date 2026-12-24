@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { operationLabel } from "../landscape/selection";
-import { MORE, bundleReadiness, categoryPath, filterMenu, groupOperations, operationChoices } from "./categories";
+import { MORE, bundleReadiness, categoryPath, filterMenu, groupOperations, operationChoices, primaryOperation } from "./categories";
 import type { HostRow, InstanceRow, OperationDef, SystemRow } from "./types";
 
 function op(key: string, extra: Partial<OperationDef> = {}): OperationDef {
@@ -94,5 +94,11 @@ describe("categories", () => {
     expect(operationLabel(bundled, "INSTANCE", t, "fr")).toBe("Restart");
     // An empty set of names does not hide the translation of built-in operations.
     expect(operationLabel(op("start", { names: {}, labels: { INSTANCE: "cat.more" } }), "INSTANCE", t)).toBe("Weitere");
+  });
+});
+
+describe("primaryOperation", () => {
+  it("highlights the operation that fits the state", () => {
+    expect(["GRAY", "YELLOW", "GREEN", "RED", "UNKNOWN", undefined].map(primaryOperation)).toEqual(["start", "start", "stop", "restart", null, null]);
   });
 });

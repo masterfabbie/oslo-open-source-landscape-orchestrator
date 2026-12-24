@@ -142,3 +142,20 @@ export function filterMenu(menu: Menu, text: string, label: (op: OperationDef) =
     subs: menu.subs.map((s) => ({ ...s, items: s.items.filter(fits) })).filter((s) => s.items.length),
   };
 }
+
+/** The operation the detail panel highlights for a status: start what is stopped or only
+ * partly running, stop what runs, restart after an error. Unknown: none. The others stay
+ * usable, as the shown status may be old. */
+export function primaryOperation(status: string | undefined): "start" | "stop" | "restart" | null {
+  switch (status) {
+    case "GRAY":
+    case "YELLOW":
+      return "start";
+    case "GREEN":
+      return "stop";
+    case "RED":
+      return "restart";
+    default:
+      return null;
+  }
+}

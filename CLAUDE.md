@@ -334,6 +334,9 @@ Wichtige Entwurfsentscheidungen:
   eine Instanz zeigt Details in Reitern (Allgemein, Status mit `GetProcessList`, Aktivitäten).
   Prozesse werden nur gelesen, solange der Reiter „Status“ offen ist. Kein
   Validierungsstatus wie in LaMa (gibt es in OSLO nicht).
+  Hervorgehoben ist der Knopf zum Zustand (`primaryOperation` in `lib/categories.ts`, Klasse
+  `oslo-main`): gestoppt und teilweise gestartet → Start, läuft → Stopp, Fehler → Neustart,
+  unbekannt → keiner; die anderen bleiben klickbar (der Status kann veraltet sein).
 - **Aktivität live** (Phase 2): `/activities/<id>` ist eine React-Hülle (`app_page.html`,
   Startdaten mit `activity_id`), Daten aus `/api/activities/<id>`, neu geladen bei Ereignissen
   aus `/api/events`. Der Zeitplan rechnet nicht mit Protokolltexten, sondern mit den Feldern
@@ -907,8 +910,8 @@ und freigeben lassen:
     Erledigt 2026-12-09 (Hosts mit Auswahl, Stufe und Pool setzen, Discovery).
 16. ~~Hosts einem Pool zuordnen können, nicht nur Systeme (gewünscht 2026-11-24).~~ Erledigt
     2026-11-25, dazu eine Stufe je Host und `OSLO_STAGE`/`OSLO_POOL` für Skripte.
-17. Detailleiste: Knöpfe nach Zustand hervorheben (gewünscht 2026-12-09). Heute ist „Starten“
-    immer der Hauptknopf, auch wenn das Ziel schon läuft (z. B. bei einem laufenden Dienst).
+17. ~~Detailleiste: Knöpfe nach Zustand hervorheben (gewünscht 2026-12-09).~~ Erledigt
+    2026-12-24.
 18. Berichte Stufe 2: IGS und andere Programmversionen über `GetVersionInfo` des sapstartsrv
     (gewünscht 2026-12-09). Vorher am Host prüfen: `sapcontrol -nr <NR> -function GetVersionInfo`
     (Ausgabe ohne echte Namen), ob `sapadm` die Methode aufrufen darf und wie IGS erscheint.
