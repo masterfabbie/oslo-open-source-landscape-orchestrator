@@ -338,6 +338,44 @@ async def test_version_check_and_update(app, api, landscape):
     assert sapapp1.bundle_version == "1.0.0" and sapdb1.bundle_version is None
 
 
+async def test_rejected_credentials_are_no_missing_bundle(app, api, landscape):
+    sapapp1 = landscape.host("sapapp1")
+    sapapp1.bundle_version, sapapp1.bundle_key = "0.9.0", PUBLIC.decode()
+    before = await discover(api)
+    assert before["bundle_version"] == "0.9.0" and before["last_error"] is None
+    await configure(api)
+    assert (await upload(api, make_bundle("1.0.0"))).status_code == 201
+
+    async def password(value: str) -> None:
+        body = {"username": "devadm", "password": value}
+        assert (await api.put("/api/hosts/1/credentials", json=body)).status_code == 204
+
+    # The last known state stays; the error shows as a warning and at the host.
+    await password("wrong")
+    response = await api.post("/api/hosts/1/discover")
+    assert any("rejected the credentials" in w for w in response.json()["warnings"])
+    host = (await api.get("/api/hosts/1")).json()
+    assert host["bundle_version"] == "0.9.0" and host["bundle_integrity"] == "ok"
+    assert host["bundle_checked_at"] == before["bundle_checked_at"]
+    assert host["reachable"] and "rejected the credentials" in host["last_error"]
+    # The update names the credentials, not a missing installation.
+    result = await update(app, api, [1])
+    error = (await api.get(f"/api/activities/{result['children'][0]['id']}")).json()["error"]
+    assert "user or password are wrong" in error and "bootstrap" not in error
+
+    await password("mock")
+    assert (await discover(api))["last_error"] is None
+
+    # A host whose OSLO operations were never read stays unchecked.
+    body = {"name": "new", "address": "127.0.0.1", "username": "devadm", "password": "wrong"}
+    created = await api.post("/api/hosts", json=body)
+    assert created.status_code == 201, created.text
+    new = created.json()["id"]
+    await discover(api, new)
+    rows = {h["id"]: h for h in (await api.get("/api/landscape")).json()["hosts"]}
+    assert rows[new]["bundle_state"] == "unknown" and rows[new]["last_error"]
+
+
 async def test_update_needs_an_active_bundle_and_an_admin(app, api, landscape):
     landscape.host("sapapp1").bundle_version = "0.9.0"
     result = await update(app, api, [1])

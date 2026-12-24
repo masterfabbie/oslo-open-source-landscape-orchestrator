@@ -84,6 +84,9 @@ class PermissionDeniedError(SoapFaultError):
     """The user is known but not authorized for the method."""
 
 
+# The service refused the user, so it says nothing about the method that was called.
+AUTH_ERRORS = (AuthenticationRequiredError, InvalidCredentialsError, PermissionDeniedError)
+
 _FAULT_CLASSES = {
     "invalid credentials": InvalidCredentialsError,
     "permission denied": PermissionDeniedError,

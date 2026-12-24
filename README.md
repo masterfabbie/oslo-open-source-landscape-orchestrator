@@ -816,7 +816,9 @@ Typ `STRING`/`INTEGER`/`BOOLEAN`, `required`, `default`, `pattern`, Texte je Spr
 `Command: …/skript.sh $[OSLO_STAGE] $[PARAM-RESTART]`. OSLO fragt sie beim Start im selben
 Dialog ab wie bei eigenen Operationen; leere optionale Werte fehlen, folgende rücken auf.
 
-Als „nicht installiert“ gilt ein Host nur, wenn der Host Agent `oslo_version` nicht startet.
+Als „nicht installiert“ gilt ein Host nur, wenn der Host Agent `oslo_version` nicht kennt.
+Lehnt er die Zugangsdaten ab, bleibt der zuletzt bekannte Zustand (ohne frühere Prüfung „nicht
+geprüft“), und der Host zeigt den Anmeldefehler als „Letzter Fehler“.
 Scheitert das Lesen danach, zeigt die Discovery eine Warnung mit dem Grund (das Update bricht
 mit dem Grund ab), und der gespeicherte Zustand bleibt.
 

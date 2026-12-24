@@ -831,7 +831,8 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
   das Ergebnis, fragte erneut, und `read_host_bundle` wertete den Fehler stumm als „nicht
   installiert“ („After the update … reports version none (None)“). Seitdem gilt jede Antwort
   ohne Fault als Ende (`_run_host_operation`, `bundles.follow_operation`), und nur ein
-  abgelehntes `ExecuteOperation` heißt „nicht installiert“; andere Fehler erscheinen als
+  abgelehntes `ExecuteOperation` heißt „nicht installiert“ (außer bei abgelehnten Zugangsdaten,
+  `clients.base.AUTH_ERRORS`: Zustand bleibt, `hosts.last_error`; 2026-12-24); andere Fehler erscheinen als
   Warnung bzw. Fehler und lassen den Zustand. Der Mock bildet beides nach
   (`MockLandscape.finish_between_calls`, `MockOperationRun.delivered`). `saphostctrl`:
   `-function GetOperationResults -id <ID>`.

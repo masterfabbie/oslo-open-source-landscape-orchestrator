@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .bundles import read_host_bundle
 from .clients import SoapError
+from .clients.base import AUTH_ERRORS
 from .clients.hostagent import CimObject, HostAgentClient, HostAgentVersion
 from .clients.hostagent import Database as AgentDatabase
 from .clients.sapcontrol import OSProcess, StateColor, SystemInstance
@@ -109,9 +110,16 @@ async def _read_version(agent: HostAgentClient) -> tuple[HostAgentVersion | None
 
 async def _read_bundle(agent: HostAgentClient, host: Host, now: datetime) -> str | None:
     """Version of the OSLO operations on the host (bundles.py); a warning if it could not be
-    read. Not knowing oslo_version is no error: the bundle is not installed."""
+    read. Not knowing oslo_version is no error: the bundle is not installed. Rejected
+    credentials also stay at the host as its last error; the stored state is kept."""
     try:
         found = await read_host_bundle(agent)
+    except AUTH_ERRORS as exc:
+        host.last_error = (
+            f"The host agent of {host.name} rejected the credentials of the host ({exc}); "
+            "the OSLO operations could not be checked"
+        )
+        return host.last_error
     except SoapError as exc:
         return f"The version of the OSLO operations could not be read ({exc})"
     host.bundle_version = found.version
@@ -135,6 +143,7 @@ async def discover_host(
     try:
         async with clients.hostagent(host) as agent:
             computer = await agent.get_computer_system()
+            host.last_error = None
             agent_instances = await agent.list_instances()
             agent_databases = await agent.list_databases()
             version, version_warning = await _read_version(agent)
@@ -145,7 +154,6 @@ async def discover_host(
         raise DiscoveryError(str(exc)) from exc
 
     host.reachable = True
-    host.last_error = None
     _apply_computer_system(host, computer)
     result = DiscoveryResult()
     if version_warning:

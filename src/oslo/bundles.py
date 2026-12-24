@@ -21,7 +21,7 @@ from .bundle import (
     parse_output,
     read_manifest,
 )
-from .clients.base import SoapFaultError
+from .clients.base import AUTH_ERRORS, SoapFaultError
 from .clients.hostagent import FAULT_TIMEOUT, HostAgentClient, OperationFault
 from .models import Host, OperationBundle, PlatformSetting
 
@@ -210,11 +210,12 @@ async def read_host_bundle(
     agent: HostAgentClient, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
 ) -> HostBundle:
     """What oslo_version reports on a host; version "none" if the host agent refuses to start
-    oslo_version (not configured in operations.d). Any other error, e.g. in reading the
-    results, is raised, so that it is shown and the stored state stays."""
+    oslo_version (not configured in operations.d). Any other error, e.g. rejected
+    credentials or in reading the results, is raised, so that it is shown and the stored
+    state stays."""
     try:
         started = await agent.execute_async(VERSION_OPERATION)
-    except OperationFault:
+    except (OperationFault, *AUTH_ERRORS):
         raise
     except SoapFaultError:
         return HostBundle("none", None)

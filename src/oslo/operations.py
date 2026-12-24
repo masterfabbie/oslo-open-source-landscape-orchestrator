@@ -37,6 +37,7 @@ from .clients import (
     SoapError,
     SoapFaultError,
 )
+from .clients.base import AUTH_ERRORS
 from .clients.hostagent import FAULT_TIMEOUT, InstanceStatus, OperationFault, OperationResult
 from .clients.sapcontrol import StateColor
 from .connections import ClientFactory
@@ -1749,6 +1750,9 @@ class OperationRunner:
                 session, activity, spec, "", host, {}, deadline, asyncio.Lock()
             )
         except OperationFailedError as exc:
+            if isinstance(exc.__cause__, AUTH_ERRORS):
+                call = f"ExecuteOperation {UPDATE_OPERATION}"
+                raise explain_fault(exc.__cause__, call, host) from exc
             if "was rejected" in str(exc):
                 raise OperationFailedError(
                     f"oslo_update is not installed on {host.name}; install the bootstrap "
