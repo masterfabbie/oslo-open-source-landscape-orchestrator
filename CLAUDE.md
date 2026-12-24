@@ -895,6 +895,14 @@ Aktuelle WSDLs lassen sich von einem Host abrufen:
 Wenn ein Test eine Annahme bestätigt oder widerlegt: Mock, Client und Tests anpassen und den
 Abschnitt „Teststand gegen echte Hosts“ hier und im README aktualisieren.
 
+## ToTest-Liste
+
+Alle offenen und künftigen Tests an echten Systemen stehen nummeriert (T1, T2, …) im
+Wissens-Repository des Eigentümers, `wiki/totest.md` (Wunsch des Eigentümers, 2026-12-24). Jede
+neue Funktion bekommt dort beim Fertigstellen einen Eintrag mit erwartetem Ergebnis, jedes neue
+ToDo einen künftigen Test. Meldet der Eigentümer ein Ergebnis: dort unter „Erledigt“ eintragen und
+den „Teststand gegen echte Hosts“ hier und im README aktualisieren.
+
 ## ToDo-Liste des Eigentümers
 
 Gewünscht (2026-11-20), noch nicht umgesetzt; vor der Umsetzung jeweils einen Vorschlag machen
