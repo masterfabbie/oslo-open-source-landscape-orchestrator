@@ -172,3 +172,36 @@ async def test_stage_and_pool_of_several_hosts(app, api):
     async with client(app, await make_user(app, "op", "operator")) as operator:
         denied = await operator.post("/api/hosts/settings", json={"host_ids": [1], "stage": None})
         assert denied.status_code == 403
+
+
+async def test_stage_and_pool_of_several_systems(app, api):
+    erp = await pool(api, "ERP")
+    ids = [s["id"] for s in (await api.get("/api/systems")).json()][:2]
+    assert len(ids) == 2
+    both = {"system_ids": ids, "stage": "production", "pool_id": erp}
+    response = await api.post("/api/systems/settings", json=both)
+    assert response.status_code == 200, response.text
+    assert [(s["stage"], s["pool_id"]) for s in response.json()] == [("production", erp)] * 2
+
+    # Left out stays as it is; null clears.
+    response = await api.post("/api/systems/settings", json={"system_ids": ids, "stage": None})
+    assert [(s["stage"], s["pool_id"]) for s in response.json()] == [(None, erp)] * 2
+    response = await api.post(
+        "/api/systems/settings", json={"system_ids": ids[:1], "pool_id": None}
+    )
+    assert response.json()[0]["pool_id"] is None
+
+    # All or none.
+    for body, code in (
+        ({"system_ids": [ids[0], 99], "stage": "quality"}, 404),
+        ({"system_ids": ids, "stage": "quality", "pool_id": 99}, 422),
+    ):
+        assert (await api.post("/api/systems/settings", json=body)).status_code == code
+        assert (await api.get(f"/api/systems/{ids[0]}")).json()["stage"] is None
+
+    changes = (await api.get("/api/config-changes", params={"object_type": "system"})).json()
+    assert any(c["changes"].get("stage") == [None, "production"] for c in changes)
+
+    async with client(app, await make_user(app, "op", "operator")) as operator:
+        denied = await operator.post("/api/systems/settings", json={"system_ids": ids})
+        assert denied.status_code == 403

@@ -9,6 +9,7 @@ import { hostCounts, matchesQuery, onHosts, selectShown } from "../lib/search";
 import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, useApp } from "../landscape/ui";
+import { BulkSettings } from "./BulkSettings";
 import { CustomFields, CustomInstancesSection, type CustomValues, customBody, customMissing, EMPTY_CUSTOM } from "./CustomInstances";
 import { NO_SYSTEM_FILTERS, type SystemFilters, filterSystems } from "./systemFilter";
 import { type DatabaseInfo, type InstanceInfo, type PoolInfo, STAGES, type SidInfo, type SystemInfo } from "./types";
@@ -197,6 +198,21 @@ export function SystemsPage() {
   const all = systems.data ?? [];
   const shown = filterSystems(all, filters, (id) => hostName.get(id) ?? "");
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_SYSTEM_FILTERS);
+  const queries = useQueryClient();
+  const [selected, setSelected] = useState<number[]>([]);
+  // Only systems that are shown count, so a filter never acts on hidden ones.
+  const chosen = selected.filter((id) => shown.some((s) => s.id === id));
+  const action = useAction();
+  const apply = async (body: Record<string, unknown>) => {
+    let saved = false;
+    await action.run(async () => {
+      await api("/systems/settings", { method: "POST", body });
+      saved = true;
+      await queries.invalidateQueries({ queryKey: ["systems"] });
+      await queries.invalidateQueries({ queryKey: ["pools"] });
+    }, t("systems.settings_saved", { count: chosen.length }));
+    return saved;
+  };
   const toggle = (id: number) => {
     const next = new Set(open);
     if (next.has(id)) next.delete(id);
@@ -245,6 +261,8 @@ export function SystemsPage() {
               </button>
             )}
           </div>
+          <BulkSettings ids={chosen} idsKey="system_ids" pools={pools.data ?? []} onApply={apply} />
+          <Messages error={action.error} notice={action.notice} />
           {!shown.length ? (
             <p className="oslo-empty">{t("filter.no_match")}</p>
           ) : (
@@ -253,6 +271,15 @@ export function SystemsPage() {
                 <caption className="oslo-table-caption">{t("rep.rows", { count: shown.length, total: all.length })}</caption>
                 <thead>
                   <tr>
+                    <th className="oslo-check">
+                      <input
+                        type="checkbox"
+                        aria-label={t("search.select_shown")}
+                        title={t("search.select_shown")}
+                        checked={chosen.length === shown.length}
+                        onChange={(e) => setSelected(e.target.checked ? shown.map((s) => s.id) : [])}
+                      />
+                    </th>
                     <th className="oslo-expand" aria-label={t("ui.expand")} />
                     <th>{t("field.name")}</th>
                     <th>{t("field.stage")}</th>
@@ -266,6 +293,14 @@ export function SystemsPage() {
                   {shown.map((s) => (
                     <Fragment key={s.id}>
                       <tr>
+                        <td className="oslo-check">
+                          <input
+                            type="checkbox"
+                            aria-label={s.name}
+                            checked={chosen.includes(s.id)}
+                            onChange={(e) => setSelected((ids) => (e.target.checked ? [...ids, s.id] : ids.filter((id) => id !== s.id)))}
+                          />
+                        </td>
                         <td className="oslo-expand">
                           <button type="button" aria-expanded={open.has(s.id)} aria-label={s.name} onClick={() => toggle(s.id)}>
                             {open.has(s.id) ? "▾" : "▸"}
@@ -288,7 +323,7 @@ export function SystemsPage() {
                           const { main, agents } = splitAgents(s.instances);
                           const row = (i: InstanceInfo) => (
                             <tr key={`i${i.id}`} className="oslo-nested">
-                              <td />
+                              <td colSpan={2} />
                               <td className="oslo-mono">{i.label}</td>
                               <td colSpan={2}>
                                 <InstanceType instance={i} />
@@ -305,7 +340,7 @@ export function SystemsPage() {
                               {main.map(row)}
                               {agents.length > 0 && (
                                 <tr className="oslo-nested">
-                                  <td />
+                                  <td colSpan={2} />
                                   <td colSpan={6}>
                                     <button
                                       type="button"
@@ -473,13 +508,14 @@ export function UnassignedPage() {
       <UnassignedDatabases
         databases={(databases.data ?? []).filter((d) => onHosts(hostIds, d.host_id) && matchesQuery(query, databaseFields(d)))}
         systems={systems.data ?? []}
+        total={databases.data?.length ?? 0}
       />
     </div>
   );
 }
 
 /** Databases that are no instances and belong to no system, with the suggested system. */
-function UnassignedDatabases({ databases, systems }: { databases: DatabaseInfo[]; systems: SystemInfo[] }) {
+function UnassignedDatabases({ databases, systems, total }: { databases: DatabaseInfo[]; systems: SystemInfo[]; total: number }) {
   const { t } = useApp();
   const queries = useQueryClient();
   const action = useAction();
@@ -494,7 +530,7 @@ function UnassignedDatabases({ databases, systems }: { databases: DatabaseInfo[]
     <Section title={t("db.unassigned")} hint={t("db.unassigned_hint")}>
       <Messages error={action.error} notice={action.notice} />
       {!databases.length ? (
-        <p className="oslo-muted">{t("db.none_unassigned")}</p>
+        <p className="oslo-muted">{total ? t("db.none_shown", { total }) : t("db.none_unassigned")}</p>
       ) : (
         <div className="oslo-table-wrap">
           <table className="oslo-table">

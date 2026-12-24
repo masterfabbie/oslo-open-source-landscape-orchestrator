@@ -33,5 +33,6 @@ describe("host filters", () => {
     expect(settingsBody([1], "quality", KEEP)).toEqual({ host_ids: [1], stage: "quality" });
     expect(settingsBody([1], "", "4")).toEqual({ host_ids: [1], stage: null, pool_id: 4 });
     expect(settingsBody([1], KEEP, "")).toEqual({ host_ids: [1], pool_id: null });
+    expect(settingsBody([1], "quality", KEEP, "system_ids")).toEqual({ system_ids: [1], stage: "quality" });
   });
 });

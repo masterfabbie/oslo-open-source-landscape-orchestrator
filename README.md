@@ -427,7 +427,8 @@ sich mit dem Kästchen im Kopf auswählen; für die Auswahl setzt „Stufe und P
 auf einmal („— unverändert —“ lässt einen Wert, wie er ist), und „Discovery starten“ liest alle
 ausgewählten Hosts als eine Massenoperation aus. Die Liste unter Konfiguration → Systeme hat
 ebenfalls eine Suche (Name, Beschreibung, Tags, Instanzen wie `DEV/00` und deren Hosts; mehrere
-Begriffe durch Kommas) und Filter nach Stufe und Pool.
+Begriffe durch Kommas) und Filter nach Stufe und Pool. Auch hier wählt man die
+angezeigten Systeme mit Kästchen aus und setzt für alle auf einmal Stufe und Pool.
 
 ### Übersicht
 
@@ -1053,6 +1054,7 @@ keine Inventardaten.
 | POST | `/api/hosts` | Host anlegen; optional `stage` und `pool_id` |
 | POST | `/api/hosts/batch` | mehrere Hosts mit denselben Einstellungen anlegen (`names`, sonst wie `/api/hosts` ohne `name` und `address`), alle oder keiner; vorhanden: HTTP 409 |
 | POST | `/api/hosts/settings` | Stufe und Pool mehrerer Hosts (`{"host_ids": [1, 2], "stage": "quality", "pool_id": 3}`); weggelassene Felder bleiben, `null` entfernt; alle oder keiner |
+| POST | `/api/systems/settings` | dasselbe für mehrere Systeme (`{"system_ids": [1, 2], …}`) |
 | GET | `/api/hosts/{id}` | Host mit Instanzen und Datenbanken |
 | PATCH | `/api/hosts/{id}` | Verbindungsdaten ändern (Name, Adresse, `hostagent_port`, `https`, `verify_tls`, `verify_hostname`, `sapcontrol_port_offset`); nicht angegebene Felder bleiben, Port 0 heißt Standardport. Während einer Aktivität auf dem Host: HTTP 409 |
 | POST | `/api/hosts/{id}/certificate` | Zertifikat lesen, das der Host Agent zeigt (ungeprüft), mit `trusted_id`, falls es schon vertrauenswürdig ist; nicht erreichbar: HTTP 502 |

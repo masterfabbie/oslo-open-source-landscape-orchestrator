@@ -532,7 +532,9 @@ Wichtige Entwurfsentscheidungen:
   2026-12-09 nach 39 neuen QAS-Hosts). Liste unter Konfiguration → Hosts mit Suche, Filtern
   (`configuration/hostFilter.ts`) und Auswahl der angezeigten Hosts: „Stufe und Pool setzen“
   (`POST /api/hosts/settings`, nur gesetzte Felder ändern, `model_fields_set`) und „Discovery
-  starten“. Systeme: Suche und Filter Stufe/Pool (`configuration/systemFilter.ts`), ohne Auswahl.
+  starten“. Systeme: Suche und Filter Stufe/Pool (`configuration/systemFilter.ts`), Auswahl
+  mit „Stufe und Pool setzen“ (`POST /api/systems/settings`, 2026-12-24); gemeinsame Leiste
+  `configuration/BulkSettings.tsx`.
 - **Logo und Favicon** (Vorlagen des Eigentümers im Wissens-Repository, 2026-11-23): Die
   Vorlagen sind RGB mit eingebranntem Schachbrettmuster statt Transparenz; die Dateien in
   `web/static/` sind daraus freigestellt (Alpha aus dem Abstand zum hellen Hintergrund),
@@ -913,8 +915,8 @@ und freigeben lassen:
 19. Berichte Stufe 3: Mindestversionen je Produkt (Kernel, HANA, Host Agent, IGS) mit roter
     Hervorhebung und Regel für „Braucht Aufmerksamkeit“, dazu eine Historie der Versionswechsel
     (gewünscht 2026-12-09).
-20. Konfiguration → Systeme: Auswahl mit „Stufe und Pool setzen“ wie bei den Hosts
-    (gewünscht 2026-12-10).
+20. ~~Konfiguration → Systeme: Auswahl mit „Stufe und Pool setzen“ wie bei den Hosts
+    (gewünscht 2026-12-10).~~ Erledigt 2026-12-24.
 
 ## Bekannte Lücken
 

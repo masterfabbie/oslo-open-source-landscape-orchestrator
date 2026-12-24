@@ -54,6 +54,15 @@ class HostsSettings(BaseModel):
     pool_id: int | None = None
 
 
+class SystemsSettings(BaseModel):
+    """Stage and pool of several systems at once; a field left out stays unchanged, null
+    clears it."""
+
+    system_ids: list[int] = Field(min_length=1, max_length=500)
+    stage: Stage | None = None
+    pool_id: int | None = None
+
+
 class HostUpdate(BaseModel):
     """Connection data; omitted fields stay unchanged. hostagent_port 0 means the default."""
 

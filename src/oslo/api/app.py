@@ -207,6 +207,7 @@ from .schemas import (
     StepOut,
     SystemCreate,
     SystemOut,
+    SystemsSettings,
     SystemUpdate,
     TagsIn,
     TemplateIn,
@@ -773,6 +774,29 @@ def create_app(
     @api.get("/systems/{system_id}", response_model=SystemOut)
     async def get_system(system_id: int, session: Session) -> System:
         return await load_system(session, system_id)
+
+    @api.post("/systems/settings", response_model=list[SystemOut])
+    async def set_systems_settings(body: SystemsSettings, session: Session) -> list[System]:
+        """Stage and pool of several systems at once (Configuration → Systems), all or none.
+        Fields left out stay unchanged."""
+        ids = sorted(set(body.system_ids))
+        systems = list(await session.scalars(select(System).where(System.id.in_(ids))))
+        missing = sorted(set(ids) - {s.id for s in systems})
+        if missing:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"Systems not found: {', '.join(map(str, missing))}"
+            )
+        fields = body.model_fields_set
+        if "pool_id" in fields:
+            await check_pool(session, body.pool_id)
+        for system in systems:
+            if "stage" in fields:
+                system.stage = body.stage
+            if "pool_id" in fields:
+                await assign_pool(session, system.id, body.pool_id)
+        await session.commit()
+        session.expire_all()
+        return list(await session.scalars(_systems_query().where(System.id.in_(ids))))
 
     @api.patch("/systems/{system_id}", response_model=SystemOut)
     async def update_system_route(system_id: int, body: SystemUpdate, session: Session) -> System:

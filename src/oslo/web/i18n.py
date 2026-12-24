@@ -534,6 +534,10 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Stage and pool set for {count} hosts.",
         "Stufe und Pool für {count} Hosts gesetzt.",
     ),
+    "systems.settings_saved": (
+        "Stage and pool set for {count} systems.",
+        "Stufe und Pool für {count} Systeme gesetzt.",
+    ),
     "hosts.discover_selected": ("Start discovery ({count})", "Discovery starten ({count})"),
     "hosts.discovery_started": (
         "Discovery of {count} hosts started.",
@@ -1145,6 +1149,10 @@ TEXTS: dict[str, tuple[str, str]] = {
         "System zugeordnet, erscheinen sie dort und zählen für seinen Status.",
     ),
     "db.none_unassigned": ("No unassigned databases.", "Keine nicht zugeordneten Datenbanken."),
+    "db.none_shown": (
+        "None of the {total} unassigned databases matches the search and the chosen hosts.",
+        "Keine der {total} nicht zugeordneten Datenbanken passt zur Suche und den gewählten Hosts.",
+    ),
     "db.assign": ("Assign", "Zuordnen"),
     "search.unassigned": (
         "Search instance, SID, type, host … (comma: or)",

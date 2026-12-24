@@ -9,7 +9,8 @@ import { RecentChanges } from "../lib/changes";
 import { ActionForm, ConfirmButton, CredentialsForm, Messages, PageHead, Section, TagsForm, go, useAction } from "../lib/forms";
 import { StatusBadge, formatTime, useApp } from "../landscape/ui";
 import { CertificateFacts } from "../lib/certificate";
-import { KEEP, type HostFilters, NO_HOST_FILTERS, filterHosts, settingsBody } from "./hostFilter";
+import { BulkSettings } from "./BulkSettings";
+import { type HostFilters, NO_HOST_FILTERS, filterHosts } from "./hostFilter";
 import { StageField } from "./Systems";
 import { type HostCertificate, type HostDetail, type HostInfo, type PoolInfo, STAGES } from "./types";
 
@@ -33,8 +34,6 @@ export function HostsPage() {
   const poolName = new Map((pools.data ?? []).map((p) => [p.id, p.name]));
   const [filters, setFilters] = useState<HostFilters>(NO_HOST_FILTERS);
   const [selected, setSelected] = useState<number[]>([]);
-  const [stage, setStage] = useState(KEEP);
-  const [pool, setPool] = useState(KEEP);
   const [message, setMessage] = useState<{ text: string; error?: boolean; activity?: number } | null>(null);
   const set = (change: Partial<HostFilters>) => setFilters((f) => ({ ...f, ...change }));
 
@@ -45,18 +44,16 @@ export function HostsPage() {
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_HOST_FILTERS);
   const failed = (error: unknown) => setMessage({ text: error instanceof Error ? error.message : String(error), error: true });
 
-  const apply = async () => {
-    const body = settingsBody(chosen, stage, pool);
-    if (!body) return;
+  const apply = async (body: Record<string, unknown>) => {
     try {
       await api("/hosts/settings", { method: "POST", body });
       await queries.invalidateQueries({ queryKey: ["hosts"] });
       await queries.invalidateQueries({ queryKey: ["pools"] });
-      setStage(KEEP);
-      setPool(KEEP);
       setMessage({ text: t("hosts.settings_saved", { count: chosen.length }) });
+      return true;
     } catch (error) {
       failed(error);
+      return false;
     }
   };
   const discover = async () => {
@@ -118,41 +115,11 @@ export function HostsPage() {
             )}
           </div>
 
-          {chosen.length > 0 && (
-            <div className="oslo-form-buttons oslo-bulk-bar" role="region" aria-label={t("hosts.selected", { count: chosen.length })}>
-              <strong>{t("hosts.selected", { count: chosen.length })}</strong>
-              <label className="oslo-inline">
-                {t("field.stage")}
-                <select value={stage} onChange={(e) => setStage(e.target.value)}>
-                  <option value={KEEP}>{t("hosts.keep")}</option>
-                  {STAGES.map((s) => (
-                    <option key={s} value={s}>
-                      {t(`stage.${s}`)}
-                    </option>
-                  ))}
-                  <option value="">{t("stage.none")}</option>
-                </select>
-              </label>
-              <label className="oslo-inline">
-                {t("field.pool")}
-                <select value={pool} onChange={(e) => setPool(e.target.value)}>
-                  <option value={KEEP}>{t("hosts.keep")}</option>
-                  {(pools.data ?? []).map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      {p.name}
-                    </option>
-                  ))}
-                  <option value="">{t("pool.none")}</option>
-                </select>
-              </label>
-              <button type="button" className="oslo-primary" disabled={!settingsBody(chosen, stage, pool)} onClick={apply}>
-                {t("hosts.apply_settings")}
-              </button>
-              <button type="button" className="oslo-secondary" onClick={discover}>
-                {t("hosts.discover_selected", { count: chosen.length })}
-              </button>
-            </div>
-          )}
+          <BulkSettings ids={chosen} idsKey="host_ids" pools={pools.data ?? []} onApply={apply}>
+            <button type="button" className="oslo-secondary" onClick={discover}>
+              {t("hosts.discover_selected", { count: chosen.length })}
+            </button>
+          </BulkSettings>
           {message && (
             <p className={message.error ? "oslo-level-error" : "oslo-muted"} role="status">
               {message.text}

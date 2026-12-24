@@ -35,9 +35,10 @@ export function filterHosts(hosts: HostInfo[], f: HostFilters): HostInfo[] {
 /** "keep" leaves the value; "" clears it. */
 export const KEEP = "keep";
 
-/** Body of POST /hosts/settings with only the fields to change, or null if nothing changes. */
-export function settingsBody(ids: number[], stage: string, pool: string): Record<string, unknown> | null {
-  const body: Record<string, unknown> = { host_ids: ids };
+/** Body of POST /hosts/settings or /systems/settings with only the fields to change, or null
+ * if nothing changes. */
+export function settingsBody(ids: number[], stage: string, pool: string, key: "host_ids" | "system_ids" = "host_ids"): Record<string, unknown> | null {
+  const body: Record<string, unknown> = { [key]: ids };
   if (stage !== KEEP) body.stage = stage || null;
   if (pool !== KEEP) body.pool_id = pool ? Number(pool) : null;
   return Object.keys(body).length > 1 ? body : null;
