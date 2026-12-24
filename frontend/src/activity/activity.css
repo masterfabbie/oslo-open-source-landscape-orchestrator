@@ -52,3 +52,8 @@ i.oslo-seg { position: static; display: inline-block; width: 22px; height: 10px;
 @media (max-width: 760px) {
   .oslo-log-line { grid-template-columns: 1fr; gap: 0; }
 }
+
+.oslo-rerun { margin-left: auto; min-height: 40px; }
+.oslo-rerun-panel h3 { margin: 12px 0 4px; font-size: 14px; }
+.oslo-rerun-panel ul { margin: 0; padding-left: 18px; list-style: none; }
+.oslo-rerun-mode { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 32px; }

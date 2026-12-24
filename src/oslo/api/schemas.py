@@ -325,6 +325,43 @@ class ActivityOut(BaseModel):
     finished_at: datetime | None
 
 
+class RerunItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    # Position of a step in its template.
+    position: int | None
+    # Translation key ("op.stop_system") or the name of a custom operation.
+    label: str
+    targets: list[str]
+
+
+class RerunModeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    # resume: only what did not succeed; again: everything.
+    mode: str
+    runs: list[RerunItemOut]
+    skipped: list[RerunItemOut]
+
+
+class RerunPlanOut(BaseModel):
+    """What running an activity again would do."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    rerun_of: int | None
+    rerun_by: int | None
+    # Why it is not possible (see rerun.py); then there are no modes.
+    reason: str | None
+    # The template cannot continue because it started the systems again after the failure.
+    restarted: bool
+    modes: list[RerunModeOut]
+
+
+class RerunIn(BaseModel):
+    mode: Literal["resume", "again"]
+
+
 class BundleSettingsIn(BaseModel):
     public_key: str = Field(default="", max_length=2000)
     base_url: str = Field(default="", max_length=255)

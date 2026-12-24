@@ -108,6 +108,8 @@ from ..operations import (
 from ..permissions import required_role
 from ..pools import UnknownPoolError, assign_host_pool, assign_pool
 from ..reports import version_report
+from ..rerun import Plan as RerunPlan
+from ..rerun import RerunError, rerun, rerun_plan
 from ..schedules import ScheduleError, Scheduler, save_schedule
 from ..settings import Settings
 from ..status import refresh_custom_instances, refresh_system
@@ -199,6 +201,8 @@ from .schemas import (
     PreferencesIn,
     PreferencesOut,
     RefreshOut,
+    RerunIn,
+    RerunPlanOut,
     RunIn,
     ScheduleIn,
     ScheduleOut,
@@ -2281,6 +2285,32 @@ def create_app(
             raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
         except NotActiveError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+    @api.get("/activities/{activity_id}/rerun", response_model=RerunPlanOut)
+    async def get_rerun_plan(activity_id: int, session: Session, user: CurrentUser) -> RerunPlan:
+        """What running a failed or cancelled activity again would do, for this user."""
+        try:
+            return await rerun_plan(session, runner, catalog, activity_id, user)
+        except RerunError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+
+    @api.post(
+        "/activities/{activity_id}/rerun",
+        response_model=ActivityOut,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def rerun_activity(
+        activity_id: int, body: RerunIn, session: Session, user: CurrentUser
+    ) -> Activity:
+        """Run a failed, partly failed or cancelled activity again: ``resume`` only what did
+        not succeed (mass operations, templates), ``again`` everything."""
+        try:
+            return await submit(rerun(session, runner, catalog, activity_id, body.mode, user))
+        except RerunError as exc:
+            code = {"missing": 404, "role": 403}.get(exc.code, 409)
+            raise HTTPException(code, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @api.post("/mass-operations", response_model=ActivityOut, status_code=status.HTTP_202_ACCEPTED)
     async def create_mass_operation(

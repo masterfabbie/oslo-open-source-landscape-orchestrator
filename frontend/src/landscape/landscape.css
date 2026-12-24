@@ -187,6 +187,6 @@
 .oslo-drawer-ops .oslo-opmenus button:not(.oslo-opmenu-item) { min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .oslo-drawer-ops .oslo-opmenus button.oslo-danger:not(.oslo-opmenu-item) { color: var(--danger); border-color: var(--danger); }
 /* The button that fits the state (primaryOperation). */
-.oslo-drawer-ops .oslo-opmenus button.oslo-main:not(.oslo-opmenu-item) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.oslo-drawer-ops .oslo-opmenus button.oslo-fits:not(.oslo-opmenu-item) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .oslo-drawer-ops .oslo-opmenus button.oslo-armed:not(.oslo-opmenu-item) { background: var(--danger); color: #fff; }
 .oslo-opmenus button:disabled { opacity: 0.5; cursor: not-allowed; }

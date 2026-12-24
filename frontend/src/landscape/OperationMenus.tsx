@@ -80,7 +80,7 @@ export function OperationMenus({ kind, ids, operations, instances, bundleReady, 
           type="button"
           disabled={Boolean(choice.reason)}
           title={choice.reason ? t(choice.reason) : undefined}
-          className={`${choice.op.danger ? "oslo-danger" : ""}${primary === choice.op.key ? " oslo-main" : ""}${armed === choice.op.key ? " oslo-armed" : ""}`}
+          className={`${choice.op.danger ? "oslo-danger" : ""}${primary === choice.op.key ? " oslo-fits" : ""}${armed === choice.op.key ? " oslo-armed" : ""}`}
           onClick={() => run(choice)}
         >
           {text(choice)}

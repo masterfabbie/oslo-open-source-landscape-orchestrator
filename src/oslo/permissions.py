@@ -27,6 +27,7 @@ OPERATION_ROUTES = frozenset(
         "/hosts/{host_id}/operations/{key}",
         "/run/{kind}/{target_id}/{key}",
         "/activities/{activity_id}/cancel",
+        "/activities/{activity_id}/rerun",
         "/templates/{template_id}/run",
     }
 )

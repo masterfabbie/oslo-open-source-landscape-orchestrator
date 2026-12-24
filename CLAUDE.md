@@ -108,6 +108,7 @@ Alles liegt unter `src/oslo/`.
 | `systems.py` | Systeme als Gruppen von Instanzen: anlegen, zuordnen, entfernen, löschen, Namens- und Zuordnungsvorschläge, abgeleitete „Hängt ab von“-SIDs |
 | `pools.py` | Zuordnung von Systemen zu Pools |
 | `operations.py` | Start, Stopp, Neustart, Discovery als Hintergrund-Aktivitäten, Massenoperationen (`OperationRunner`) |
+| `rerun.py` | „Erneut ausführen“: was möglich ist (`rerun_plan`), Fortschritt einer Vorlage (`template_progress`), Start (`rerun`) |
 | `catalog.py` | Katalog der Operationen: eingebaute und eigene (`Catalog`, je App eine Instanz, neu geladen nach Änderungen), Ziele, nötige Rolle, als Massenoperation erlaubt |
 | `customspec.py` | Beschreibung einer eigenen Operation (`CustomSpec`, als JSON in der Aktivität), Kontextparameter, `SERVICE_SUBTYPE` |
 | `templatespec.py`, `templates.py` | Operationsvorlagen: Beschreibung (`TemplateSpec`, `StepSpec`, als JSON in der Aktivität), anlegen und prüfen (`save_template`), Werte eines Laufs je Schritt (`template_values`) |
@@ -335,7 +336,7 @@ Wichtige Entwurfsentscheidungen:
   Prozesse werden nur gelesen, solange der Reiter „Status“ offen ist. Kein
   Validierungsstatus wie in LaMa (gibt es in OSLO nicht).
   Hervorgehoben ist der Knopf zum Zustand (`primaryOperation` in `lib/categories.ts`, Klasse
-  `oslo-main`): gestoppt und teilweise gestartet → Start, läuft → Stopp, Fehler → Neustart,
+  `oslo-fits`): gestoppt und teilweise gestartet → Start, läuft → Stopp, Fehler → Neustart,
   unbekannt → keiner; die anderen bleiben klickbar (der Status kann veraltet sein).
 - **Aktivität live** (Phase 2): `/activities/<id>` ist eine React-Hülle (`app_page.html`,
   Startdaten mit `activity_id`), Daten aus `/api/activities/<id>`, neu geladen bei Ereignissen
@@ -443,6 +444,20 @@ Wichtige Entwurfsentscheidungen:
   die Aktivität in einer frischen Sitzung ab. Beim Herunterfahren (`shutdown`) halten
   Aktivitäten ebenfalls an der nächsten sicheren Stelle an („Interrupted“); was nach
   5 Sekunden noch läuft, wird hart abgebrochen.
+- **Erneut ausführen** (ToDo 8, Wunsch des Eigentümers, 2026-12-24; `rerun.py`,
+  `GET`/`POST /api/activities/{id}/rerun`, `frontend/src/activity/Rerun.tsx`): nur oberste
+  Aktivitäten mit FAILED, PARTIAL oder CANCELLED. Modus `again` (einzelne Operation, Vorlage von
+  vorn) und `resume` (Massenoperation: nicht erfolgreiche Ziele; Vorlage: ab dem Fehler). Neue
+  Aktivität mit `rerun_of` in `options` (keine Migration, `successor` sucht per LIKE); je Aktivität
+  nur einmal, danach die Nachfolgerin, `runner.rerun_lock` gegen Doppelklicks. Es laufen die
+  gespeicherten Schnappschüsse, OSLO-Operationen aus dem aktiven Bündel (`_current`); Rollen nach
+  der heutigen Definition (Vorlage und jeder Schritt), gelöschte Operationen werden abgelehnt.
+  Vorlagen: `options.resume` mit `done` (Position → Aktivität) und `targets` (Position → übrige
+  Ziele), über mehrere Wiederholungen fortgeschrieben; der Runner lässt `done` aus (Ereignis
+  `step_done`) und wartet auf alle Vorfahren eines Schritts (`templatespec.ancestors`), nicht nur
+  auf die direkten. Eine Kind-Aktivität ohne Ereignis `step` heißt: `stop_and_start` hat die
+  Systeme wieder gestartet, dann nur „Von vorn“ (`restarted`). Ein Erfolg erledigt die ganze Kette
+  in „Braucht Aufmerksamkeit“ (Regel „nach späterem Erfolg ausblenden“).
 - **Massenoperationen** (Wunsch des Eigentümers: Systeme, Instanzen und Hosts, Standard 5
   gleichzeitig, bei Fehlern weitermachen, keine zusätzliche Bestätigung): eine
   Sammelaktivität (`target_type` MASS, Einstellungen als JSON in `activities.options`) mit
@@ -733,6 +748,9 @@ Wichtige Entwurfsentscheidungen:
   Browser `frontend/src/reports/report.test.ts`.
 - Vorlagen und Einplanungen testet `tests/test_templates.py` (Fixtures von `test_mass.py`),
   die Graph-Logik des Editors `frontend/src/templates/graph.test.ts`.
+- „Erneut ausführen“ testet `tests/test_rerun.py` (Fixtures von `test_mass.py`; `unreachable`
+  nimmt den Host Agent von `sapdb1` vorübergehend weg), die Rückfrage
+  `frontend/src/activity/Rerun.test.tsx`.
 - Eigene Operationen testet `tests/test_custom.py` mit den Fixtures von `test_mass.py` und der
   simulierten Operation `OSLO_TEST` (`PARAM-SLEEP` Laufzeit, `PARAM-RC` Exit-Code).
 - Neue Funktionen brauchen Tests, auch für Fehlerfälle. Verhalten, das der Mock simulieren
@@ -889,8 +907,8 @@ und freigeben lassen:
 5. Zertifikatsbasierte Anmeldung am Host Agent (mTLS, Client-Zertifikat statt Passwort).
 6. Docker-Container für OSLO.
 7. Ansteuerung von außen, z. B. AWS SSM: ein externer Auftrag lässt OSLO ein SAP-System starten.
-8. „Erneut ausführen“-Knopf an einer abgebrochenen Aktivität (gleiche Operation, Ziele und Werte;
-   gewünscht 2026-11-21).
+8. ~~„Erneut ausführen“-Knopf an einer abgebrochenen Aktivität (gewünscht 2026-11-21), bei Vorlagen
+   ab dem fehlgeschlagenen Schritt.~~ Erledigt 2026-12-24.
 9. ~~Bereich „Schedules“ für alle geplanten Operationen.~~ Erledigt 2026-11-22 (Operationen → Einplanungen).
 10. ~~Konzept für OSLO-eigene Operationen: Dateien in `operations.d` verteilen und prüfen.~~
     Erledigt 2026-11-23 (signiertes Bündel, siehe „OSLO-Operationen“). Neustart des Instanz-Agents

@@ -59,7 +59,7 @@ from .models import (
 )
 from .roles import Role
 from .status import refresh_custom_instances, refresh_databases
-from .templatespec import StepSpec, TemplateSpec
+from .templatespec import StepSpec, TemplateSpec, ancestors
 
 logger = logging.getLogger(__name__)
 
@@ -248,6 +248,16 @@ async def lock_scope(
     return systems, hosts
 
 
+def template_selection(activity: Activity, spec: TemplateSpec) -> list[int]:
+    """The selected targets a template activity runs on."""
+    selection = json.loads(activity.options or "{}").get("selection")
+    if selection or not spec.selection:
+        return selection or []
+    # Activities from before migration 0008 ran on their system or host.
+    target = activity.host_id or activity.system_id
+    return [target] if target is not None else []
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -269,6 +279,8 @@ class OperationRunner:
         self._clock = clock
         self._tasks: dict[int, asyncio.Task[None]] = {}
         self._submit_lock = asyncio.Lock()
+        # Held while an activity is run again (rerun.py), so it starts only once.
+        self.rerun_lock = asyncio.Lock()
         # Activities a user asked to cancel -> user name; their tasks are being cancelled.
         self._cancel_requests: dict[int, str] = {}
         # Tasks waiting in _pause or _wait_for_any: only there may a user's cancel interrupt
@@ -290,6 +302,7 @@ class OperationRunner:
         requested_by: str | None = None,
         *,
         parent_id: int | None = None,
+        rerun_of: int | None = None,
     ) -> Activity:
         instance = await session.scalar(
             select(Instance).where(Instance.id == instance_id).options(selectinload(Instance.sid))
@@ -309,6 +322,7 @@ class OperationRunner:
             {instance.system_id},
             requested_by,
             parent_id=parent_id,
+            rerun_of=rerun_of,
         )
 
     async def submit_system(
@@ -320,6 +334,7 @@ class OperationRunner:
         requested_by: str | None = None,
         *,
         parent_id: int | None = None,
+        rerun_of: int | None = None,
     ) -> Activity:
         system = await session.get(System, system_id)
         if system is None:
@@ -336,6 +351,7 @@ class OperationRunner:
             system_plan.involved,
             requested_by,
             parent_id=parent_id,
+            rerun_of=rerun_of,
         )
 
     async def submit_custom_instance(
@@ -345,6 +361,8 @@ class OperationRunner:
         kind: OperationKind,
         timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
         requested_by: str | None = None,
+        *,
+        rerun_of: int | None = None,
     ) -> Activity:
         """Start, stop or restart a service or container of a system on its own."""
         custom = await session.get(CustomInstance, custom_id)
@@ -363,6 +381,7 @@ class OperationRunner:
             {custom.system_id},
             requested_by,
             options=json.dumps({"custom_instance_id": custom.id}),
+            rerun_of=rerun_of,
         )
 
     @staticmethod
@@ -388,7 +407,10 @@ class OperationRunner:
         options: str | None = None,
         lock_hosts: set[int] | None = None,
         locks: bool = True,
+        rerun_of: int | None = None,
     ) -> Activity:
+        if rerun_of is not None:
+            options = json.dumps(json.loads(options or "{}") | {"rerun_of": rerun_of})
         # One activity per system at a time: operations on a system and on its instances
         # would otherwise work against each other. A system operation also covers the
         # systems it depends on. Host operations are exclusive per host. Custom operations
@@ -482,6 +504,7 @@ class OperationRunner:
         requested_by: str | None = None,
         *,
         parent_id: int | None = None,
+        rerun_of: int | None = None,
     ) -> Activity:
         """Run a host operation (a discovery or an update of the OSLO operations) as an
         activity."""
@@ -501,6 +524,7 @@ class OperationRunner:
             set(),
             requested_by,
             parent_id=parent_id,
+            rerun_of=rerun_of,
             host_id=host.id,
         )
 
@@ -515,6 +539,7 @@ class OperationRunner:
         requested_by: str | None = None,
         *,
         parent_id: int | None = None,
+        rerun_of: int | None = None,
     ) -> Activity:
         """Run a custom operation (a script in the host agent's operations.d) on a target.
 
@@ -558,6 +583,7 @@ class OperationRunner:
             involved,
             requested_by,
             parent_id=parent_id,
+            rerun_of=rerun_of,
             host_id=host_id,
             options=options,
             locks=spec.locks,
@@ -572,6 +598,8 @@ class OperationRunner:
         requested_by: str | None = None,
         *,
         parent_id: int | None = None,
+        rerun_of: int | None = None,
+        resume: dict | None = None,
     ) -> Activity:
         """Run an operation template: its steps as child activities, each after its
         predecessors, independent ones in parallel.
@@ -580,6 +608,10 @@ class OperationRunner:
         ``spec.selection``); empty for a template with fixed targets only. ``values`` are the
         checked parameter values per step (templates.template_values). The template holds the
         locks of all its locking steps for the whole run; its own steps may run inside it.
+
+        ``resume`` continues an earlier run (rerun.py): ``done`` maps the positions of the
+        steps to leave out to the activity in which they succeeded, ``targets`` the positions
+        of partly done steps to the targets left; positions are strings, as stored in JSON.
         """
         selection = list(dict.fromkeys(selection))
         if spec.selection and not selection:
@@ -593,7 +625,10 @@ class OperationRunner:
         if spec.selection:
             # Checks the selection even if no step on it locks.
             await lock_scope(session, TargetType(spec.selection), selection)
+        done = (resume or {}).get("done", {})
         for step in spec.steps:
+            if str(step.position) in done:
+                continue
             systems, step_hosts = await lock_scope(
                 session, TargetType(step.target_type), list(step.targets) or selection
             )
@@ -618,7 +653,10 @@ class OperationRunner:
         elif selection:
             noun = {"SYSTEM": "systems", "INSTANCE": "instances", "HOST": "hosts"}[spec.selection]
             label = f"{spec.name}: {len(selection)} {noun}"
-        options = json.dumps({"template": spec.to_dict(), "values": values, "selection": selection})
+        stored = {"template": spec.to_dict(), "values": values, "selection": selection}
+        if resume:
+            stored["resume"] = resume
+        options = json.dumps(stored)
         return await self._submit(
             session,
             OperationKind.TEMPLATE,
@@ -630,6 +668,7 @@ class OperationRunner:
             involved,
             requested_by,
             parent_id=parent_id,
+            rerun_of=rerun_of,
             host_id=ids.get("host_id"),
             options=options,
             lock_hosts=hosts,
@@ -674,6 +713,7 @@ class OperationRunner:
         custom: CustomSpec | None = None,
         parameters: dict[str, str] | None = None,
         parent_id: int | None = None,
+        rerun_of: int | None = None,
     ) -> Activity:
         """Run ``kind`` on many targets as one parent activity with a child per target.
 
@@ -706,6 +746,8 @@ class OperationRunner:
         }
         if custom is not None:
             options |= {"custom": custom.to_dict(), "parameters": parameters or {}}
+        if rerun_of is not None:
+            options["rerun_of"] = rerun_of
         noun = {"SYSTEM": "systems", "INSTANCE": "instances", "HOST": "hosts"}[target_type]
         named = custom.name if custom else None
         activity = Activity(
@@ -1234,24 +1276,30 @@ class OperationRunner:
         ones finish), ``continue`` treats it as done (the template then ends as PARTIAL),
         ``stop_and_start`` stops like ``stop`` and then starts the systems of the step again,
         e.g. after a failed kernel copy. Two locking steps that would touch the same system or
-        host wait for each other.
+        host wait for each other. A run that continues an earlier one leaves out its done steps.
         """
         options = json.loads(activity.options or "{}")
         spec = TemplateSpec.from_dict(options["template"])
         values: dict[str, dict[str, str]] = options.get("values", {})
-        selection: list[int] = options.get("selection") or (
-            # Activities from before migration 0008 ran on their system or host.
-            [activity.host_id or activity.system_id] if spec.selection else []
-        )
+        selection = template_selection(activity, spec)
+        resume = options.get("resume") or {}
+        done = {int(position): run for position, run in resume.get("done", {}).items()}
+        left = {int(position): ids for position, ids in resume.get("targets", {}).items()}
         total = len(spec.steps)
         targets = {s.position: list(s.targets) or selection for s in spec.steps}
         scopes = {
             s.position: await lock_scope(session, TargetType(s.target_type), targets[s.position])
             for s in spec.steps
+            if s.position not in done
         }
-        pending = [s for s in sorted(spec.steps, key=lambda s: s.position)]
+        # All steps before a step, not only the direct ones: with ``done`` a step in between
+        # may already have succeeded (on_error continue) while an earlier one runs again.
+        before = ancestors(spec.steps)
+        pending = [
+            s for s in sorted(spec.steps, key=lambda s: s.position) if s.position not in done
+        ]
         running: dict[int, StepSpec] = {}  # child activity id -> step
-        passed: set[int] = set()  # positions done, successfully or with on_error continue
+        passed: set[int] = set(done)  # positions done, successfully or with on_error continue
         failed: list[str] = []
         stopped: str | None = None
         restart: StepSpec | None = None
@@ -1266,17 +1314,32 @@ class OperationRunner:
                 for other in running.values()
             )
 
+        for step in sorted(spec.steps, key=lambda s: s.position):
+            if step.position in done:
+                await self._log(
+                    session,
+                    activity,
+                    f"Step {step.position}/{total}: {step.name}: left out, succeeded in activity "
+                    f"{done[step.position]}",
+                    event="step_done",
+                    subject=str(step.position),
+                )
+
         try:
             while True:
                 if stopped is None:
                     for step in list(pending):
-                        if not set(step.after) <= passed or overlaps(step):
+                        if not before[step.position] <= passed or overlaps(step):
                             continue
                         pending.remove(step)
                         title = f"Step {step.position}/{total}: {step.name}"
                         try:
                             child = await self._submit_step(
-                                session, activity, step, targets[step.position], values
+                                session,
+                                activity,
+                                step,
+                                left.get(step.position) or targets[step.position],
+                                values,
                             )
                         except _STEP_ERRORS as exc:
                             await self._log(
@@ -1334,7 +1397,7 @@ class OperationRunner:
                         )
                         await session.commit()
                 if stopped is None and not running and pending and not any(
-                    set(s.after) <= passed for s in pending
+                    before[s.position] <= passed for s in pending
                 ):
                     break  # cannot happen without a cycle; save_template rejects those
         except asyncio.CancelledError:

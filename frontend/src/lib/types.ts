@@ -194,6 +194,21 @@ export interface ActivityDetail extends Activity {
   options: Record<string, unknown> | null;
 }
 
+/** A step or an operation with its targets in the question before running again. */
+export interface RerunItem {
+  position: number | null;
+  label: string; // translation key or name
+  targets: string[];
+}
+
+export interface RerunPlan {
+  rerun_of: number | null;
+  rerun_by: number | null;
+  reason: string | null; // rerun.reason.<reason>; null: possible
+  restarted: boolean;
+  modes: { mode: "resume" | "again"; runs: RerunItem[]; skipped: RerunItem[] }[];
+}
+
 export type OnError = "stop" | "continue" | "stop_and_start";
 
 export interface TemplateStep {

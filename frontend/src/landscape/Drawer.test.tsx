@@ -63,7 +63,7 @@ describe("system drawer", () => {
 
 describe("highlighted button", () => {
   afterEach(cleanup);
-  const highlighted = () => [...document.querySelectorAll(".oslo-main")].map((b) => b.textContent);
+  const highlighted = () => [...document.querySelectorAll(".oslo-fits")].map((b) => b.textContent);
 
   it("follows the state of the system", () => {
     for (const [status, label] of [["GRAY", "op.start_system"], ["YELLOW", "op.start_system"], ["GREEN", "op.stop_system"], ["RED", "op.restart_system"]]) {

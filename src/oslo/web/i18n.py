@@ -1261,6 +1261,46 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Diese Aktivität abbrechen? Start und Stopp warten nur nicht mehr; eigene "
         "Operationen werden auf dem Host abgebrochen.",
     ),
+    "rerun.button": ("Run again", "Erneut ausführen"),
+    "rerun.start": ("Start", "Starten"),
+    "rerun.mode.resume": ("Continue at the failure", "Ab Fehler fortsetzen"),
+    "rerun.mode.again": ("From the beginning", "Von vorn"),
+    "rerun.skipped": ("Left out, already succeeded", "Wird ausgelassen, schon erfolgreich"),
+    "rerun.runs": ("Will run", "Wird ausgeführt"),
+    "rerun.warning": (
+        "The state of the systems may have changed since the failure. A script always starts "
+        "from its beginning.",
+        "Der Zustand der Systeme kann sich seit dem Fehler geändert haben. Ein Skript beginnt "
+        "immer von vorn.",
+    ),
+    "rerun.restarted": (
+        "Continuing is not possible: after the failed step the template started the systems again.",
+        "Fortsetzen geht nicht: Nach dem fehlgeschlagenen Schritt hat die Vorlage die Systeme "
+        "wieder gestartet.",
+    ),
+    "rerun.of": ("Repeats activity", "Wiederholt die Aktivität"),
+    "rerun.by": ("Run again as activity", "Erneut ausgeführt als Aktivität"),
+    "rerun.reason.operation": (
+        "Cannot run again: the operation no longer exists or no longer runs on its own.",
+        "Erneut ausführen geht nicht: Die Operation gibt es nicht mehr oder sie läuft nicht mehr "
+        "einzeln.",
+    ),
+    "rerun.reason.role": (
+        "Cannot run again: your role is not sufficient for this operation.",
+        "Erneut ausführen geht nicht: Deine Rolle reicht für diese Operation nicht aus.",
+    ),
+    "rerun.reason.target": (
+        "Cannot run again: a target no longer exists.",
+        "Erneut ausführen geht nicht: Ein Ziel gibt es nicht mehr.",
+    ),
+    "rerun.reason.values": (
+        "Cannot run again: the values do not fit the current OSLO operation.",
+        "Erneut ausführen geht nicht: Die Werte passen nicht zur aktuellen OSLO-Operation.",
+    ),
+    "rerun.reason.nothing": (
+        "Nothing to run again: all targets succeeded.",
+        "Nichts zu wiederholen: Alle Ziele waren erfolgreich.",
+    ),
     "notice.activity_cancelled": (
         "The activity was cancelled.",
         "Die Aktivität wurde abgebrochen.",

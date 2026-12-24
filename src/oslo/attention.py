@@ -294,9 +294,14 @@ async def attention_items(
                 )
             )
         succeeded: set[tuple[str | None, str, int | None]] = set()
+        settled: set[int] = set()  # run again since, with success in the end
         for activity in recent:  # newest first
             key = operation_key(activity, catalog)
             target = _target(activity)
+            if activity.status == ActivityStatus.SUCCEEDED or activity.id in settled:
+                rerun_of = json.loads(activity.options or "{}").get("rerun_of")
+                if rerun_of is not None:
+                    settled.add(rerun_of)
             if activity.status == ActivityStatus.SUCCEEDED:
                 succeeded.add((key, *target))
                 continue
@@ -306,7 +311,9 @@ async def attention_items(
                 continue
             if not in_stages(activity.system_id, rule["stages"]):
                 continue
-            if rule["hide_when_succeeded_later"] and (key, *target) in succeeded:
+            if rule["hide_when_succeeded_later"] and (
+                (key, *target) in succeeded or activity.id in settled
+            ):
                 continue
             match = _SCHEDULED.search(activity.requested_by or "")
             if match and int(match.group(1)) in frequent:

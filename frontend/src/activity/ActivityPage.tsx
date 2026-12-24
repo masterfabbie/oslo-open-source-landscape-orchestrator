@@ -1,5 +1,5 @@
 // One activity, live: what runs, a timeline per instance and the log with filters. Running
-// activities can be cancelled (operator and above).
+// activities can be cancelled, failed and cancelled ones run again (operator and above).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { hasRole } from "../lib/i18n";
 import type { ActivityDetail, LogEntry } from "../lib/types";
 import { activityTone } from "../landscape/Drawer";
 import { formatTime, useApp, useLiveUpdates } from "../landscape/ui";
+import { RerunLinks, RerunPanel, useRerunPlan } from "./Rerun";
 import { type Timeline, buildTimeline, formatDuration, place } from "./timeline";
 
 type Level = "all" | "WARNING" | "ERROR";
@@ -37,6 +38,8 @@ export function ActivityPage({ id }: { id: number }) {
   const [subject, setSubject] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const plan = useRerunPlan(data).data;
+  const [asking, setAsking] = useState(false);
   const timeline = useMemo(() => (data ? buildTimeline(data, now, t) : null), [data, now, t]);
 
   if (isPending) return <p className="oslo-muted">{t("ui.loading")}</p>;
@@ -84,6 +87,11 @@ export function ActivityPage({ id }: { id: number }) {
             {t("activity.cancel")}
           </button>
         )}
+        {!running && !!plan?.modes.length && !asking && hasRole(role, "operator") && (
+          <button type="button" className="oslo-primary oslo-rerun" onClick={() => setAsking(true)}>
+            {t("rerun.button")}
+          </button>
+        )}
       </div>
       <p className="oslo-activity-meta">
         <span>{t("target." + data.target_type)}</span>
@@ -103,6 +111,10 @@ export function ActivityPage({ id }: { id: number }) {
           </span>
         )}
       </p>
+      <RerunLinks rerunOf={(data.options?.rerun_of as number | undefined) ?? null} plan={plan} />
+      {!running && asking && plan && (
+        <RerunPanel activityId={id} plan={plan} onClose={() => setAsking(false)} onStarted={(started) => window.location.assign(`/activities/${started}`)} />
+      )}
       {data.error && (
         <p className="flash error" role="alert">
           {data.error}

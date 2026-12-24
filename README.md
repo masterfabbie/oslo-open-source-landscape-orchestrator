@@ -35,6 +35,7 @@ Das Werkzeug hieß bisher „Landscape Orchestrator“ (LO). Bei einer bestehend
 | Web-Oberfläche (Deutsch und Englisch) | vorhanden |
 | Eigene Operationen (Skripte aus `operations.d` des Host Agents) | vorhanden; Verhalten des Host Agents gegen einen echten Host bestätigt |
 | Abbrechen von Aktivitäten | vorhanden |
+| Erneut ausführen, bei Vorlagen ab dem fehlgeschlagenen Schritt | vorhanden |
 | Berichte über Versionen (Host Agent, Kernel, Datenbanken) | vorhanden; Form des Kernel-Texts angenommen |
 
 ### Teststand gegen echte Hosts
@@ -1137,6 +1138,8 @@ keine Inventardaten.
 | POST | `/api/export` | Konfiguration als JSON-Datei (`{"parts": [...], "password": "..."}`, Passwort optional; nur Admin) |
 | POST | `/api/import` | Export einlesen (`{"data": {...}, "mode": "add" \| "update", "password": "...", "apply": false}`; ohne `apply` nur Vorschau; Antwort mit `counts` und `items`; nur Admin) |
 | POST | `/api/activities/{id}/cancel` | laufende Aktivität abbrechen (Operator); HTTP 409, wenn sie schon beendet ist |
+| GET | `/api/activities/{id}/rerun` | was „Erneut ausführen“ tun würde (`modes` mit `runs` und `skipped`) oder warum es nicht geht (`reason`) |
+| POST | `/api/activities/{id}/rerun` | erneut ausführen (Operator und Rolle der Operation): `{"mode": "resume"}` nur, was nicht erfolgreich war (Massenoperation, Vorlage), `{"mode": "again"}` alles (einzelne Operation, Vorlage); HTTP 409, wenn es nicht geht |
 | POST | `/api/mass-operations` | Massenoperation (`{"operation": "stop", "target_type": "SYSTEM", "target_ids": [1, 2], "parallel": 5, "stop_on_error": false}`); `target_type` ist `SYSTEM`, `INSTANCE` oder `HOST`; für eigene Operationen zusätzlich `parameters`; Antwort ist die Sammelaktivität (HTTP 202) |
 
 Beispiel mit der simulierten Landschaft (`OSLO_TOKEN` enthält ein persönliches API-Token):
@@ -1240,6 +1243,18 @@ curl -X POST -H "Authorization: Bearer $OSLO_TOKEN" http://127.0.0.1:8000/api/sy
   läuft weiter. Eigene Operationen werden auf dem Host abgebrochen (`CancelOperation`). Eine
   Massenoperation startet keine weiteren Teilaktivitäten und bricht die laufenden ab. Die
   Aktivität endet mit `CANCELLED` und vermerkt, wer abgebrochen hat.
+- **Erneut ausführen** (Knopf auf der Seite einer fehlgeschlagenen, teilweise fehlgeschlagenen
+  oder abgebrochenen Aktivität, ab Operator und mit der Rolle der Operation): startet eine neue
+  Aktivität mit derselben Operation, denselben Zielen und Werten; beide verweisen aufeinander.
+  Vorher zeigt OSLO, was läuft und was ausgelassen wird. Eine einzelne Operation läuft ganz neu,
+  eine Massenoperation nur auf den Zielen, die nicht erfolgreich waren (auch übersprungene).
+  Bei Vorlagen wählt man „Ab Fehler fortsetzen“ (erfolgreiche Schritte entfallen, ein Schritt mit
+  mehreren Zielen läuft nur auf den übrigen) oder „Von vorn“. Es gilt der Stand der Vorlage oder
+  eigenen Operation von damals; nur OSLO-Operationen kommen aus dem aktiven Bündel. Fortsetzen
+  geht nicht, wenn die Vorlage die Systeme nach dem Fehler wieder gestartet hat („Stoppen und
+  starten“). Jede Aktivität lässt sich einmal wiederholen, danach nur ihre Nachfolgerin. Ein
+  Skript beginnt immer von vorn und muss mehrfaches Ausführen vertragen; OSLO prüft nicht, ob
+  sich der Zustand der Systeme seit dem Fehler geändert hat.
 - **Datenbanken:** Am Ende jeder Aktivität wird der Status der Datenbanken auf den
   beteiligten Hosts neu gelesen, damit er zum Zustand der Instanzen passt.
 - **Fehlermeldungen:** Lehnt ein Dienst einen Aufruf ab, nennt die Meldung den Aufruf, den
